@@ -69,8 +69,14 @@ type Row = {
 const noThinking = { thinking: { type: "disabled" } };
 
 // One row per provider. To change a default, change its model, shorthand and
-// price together. Prices are list prices found on 2026-12-23. DeepSeek charges
-// by time of day, so its row holds the peak rate.
+// price together. Standard list prices, read on 2026-12-23 from:
+//   openai     developers.openai.com/api/docs/pricing
+//   anthropic  platform.claude.com/docs/en/about-claude/pricing
+//   google     aistudio.google.com/docs/pricing
+//   xai        docs.grok.com/docs/models
+//   deepseek   api-docs.deepseek.com/quick_start/pricing (the peak rate)
+// Very long prompts cost more. The lowest limit is Claude Haiku 5.5's, five
+// times the price above 100,000 tokens. Prompts here are cut far below that.
 const rows: Record<Provider, Row> = {
   openai: {
     model: "gpt-6-luna",

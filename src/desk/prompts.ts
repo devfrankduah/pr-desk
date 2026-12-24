@@ -255,6 +255,12 @@ In 60 words or less, tell the maintainer why the first few go first and what is 
 /** What the message template may contain. Real values are filled in later. */
 export const messagePlaceholders = ["count", "ready", "waiting"] as const;
 
+const placeholderUse: Record<(typeof messagePlaceholders)[number], string> = {
+  count: "how many pull requests are open, used inside a sentence",
+  ready: "the list of pull requests to merge, alone on its line",
+  waiting: "the list of the others, alone on its line",
+};
+
 export type MessageInput = { audience: string; ready: number; waiting: number };
 
 export const messagePrompt = () =>
@@ -263,11 +269,11 @@ export const messagePrompt = () =>
     { noEscape: true },
   ).addUserMessage(`Draft a message to {{audience}} about the pull request queue. {{ready}} {{pluralize "is|are" ready}} ready to merge and {{waiting}} {{pluralize "is|are" waiting}} waiting on something.
 
-Write these three placeholders exactly as shown, each on its own and each once. They are replaced with real values afterwards, so don't invent any numbers or titles yourself:
+Write these three placeholders exactly as shown, each once. They are replaced with real values afterwards, so don't invent any numbers or titles yourself:
 ${messagePlaceholders
-  .map((name) => `- ${utils.escapeTemplateString(`{{${name}}}`)}`)
+  .map((name) => `- ${utils.escapeTemplateString(`{{${name}}}`)}: ${placeholderUse[name]}`)
   .join("\n")}
-"count" is the size of the queue, "ready" is a list of pull requests to merge, "waiting" is a list of the rest. Put each list on its own line. Under 80 words, plain text.`);
+Introduce each list with a few words of your own. Under 80 words, plain text.`);
 
 export type ScreenshotInput = { title: string; schema: Record<string, unknown> };
 

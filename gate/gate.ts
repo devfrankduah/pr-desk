@@ -5,7 +5,7 @@ import type { Candidate } from "./candidate.ts";
 import { root } from "./process.ts";
 import {
   coverageStage,
-  mapCoverage,
+  useMappedBuild,
   ownTestsStage,
   packageStage,
   runScenarios,
@@ -78,7 +78,7 @@ export async function runGate(
         ? report(stage("own", "llm-exe's own tests", () => ownTestsStage(built)))
         : Promise.resolve(),
     ]);
-    await mapCoverage(built, app);
+    await useMappedBuild(built, app);
     const coverageDir = join(app, "v8");
     await rm(coverageDir, { recursive: true, force: true });
     await report(
@@ -87,7 +87,7 @@ export async function runGate(
     await report(
       stage("contract", "Every feature, end to end", async () => scenarioChecks(await runScenarios(app, { folder: "surface", coverageDir }))),
     );
-    await report(stage("coverage", "How much of llm-exe ran", () => coverageStage(app, coverageDir, coverageFloor)));
+    await report(stage("coverage", "How much of llm-exe ran", () => coverageStage(built, coverageDir, coverageFloor)));
   }
 
   const result: GateReport = {

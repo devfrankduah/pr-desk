@@ -4,6 +4,7 @@ import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import type { Candidate } from "./candidate.ts";
+import { readCoverage } from "./coverage.ts";
 import { root, run } from "./process.ts";
 import { compareSurface, readSurface, unusedNames } from "./surface.ts";
 
@@ -349,36 +350,29 @@ export async function surfaceStage(candidate: Candidate, app: string) {
   };
 }
 
-export async function mapCoverage(candidate: Candidate, app: string): Promise<void> {
-  const dist = join(app, "node_modules/llm-exe/dist");
-  // Same code as the tarball plus the comment that points at the map.
-  await cp(join(candidate.mappedDist, "index.mjs"), join(dist, "index.mjs"));
-  await cp(join(candidate.mappedDist, "index.mjs.map"), join(dist, "index.mjs.map"));
+/** The same build with its source map, so coverage can name real files. */
+export async function useMappedBuild(candidate: Candidate, app: string): Promise<void> {
+  await cp(join(candidate.mappedDist, "index.mjs"), join(app, "node_modules/llm-exe/dist/index.mjs"));
 }
 
-export async function coverageStage(app: string, coverageDir: string, floor: number) {
-  const reportDir = join(app, "coverage");
-  const result = await run(
-    "node",
-    [join(app, "node_modules/c8/bin/c8.js"), "report", "--temp-directory", coverageDir, "--reports-dir", reportDir, "--reporter=json", "--reporter=json-summary", "--allowExternal", "--exclude-after-remap", "--include=**/source/src/**", "--exclude=", "--exclude-node-modules=false"],
-    { cwd: app, untrusted: true, env: { NODE_OPTIONS: "--max-old-space-size=4096" } },
-  );
-  const summaryFile = join(reportDir, "coverage-summary.json");
-  if (!result.ok || !existsSync(summaryFile)) {
-    throw new Error(`Coverage failed\n${result.output.slice(-1500)}`);
-  }
-  type Totals = { pct: number; covered: number; total: number };
-  const summary = JSON.parse(await readFile(summaryFile, "utf8")) as Record<string, { lines: Totals; functions: Totals; branches: Totals }>;
-  const { total, ...files } = summary;
-  if (!total || total.lines.total === 0) throw new Error("Coverage mapped no llm-exe source");
-  const checks: Check[] = Object.entries(files)
-    .map(([file, { lines }]) => ({ file: file.replace(/^.*\/source\//, ""), lines }))
-    .sort((a, b) => a.lines.pct - b.lines.pct)
-    .map(({ file, lines }) => ({ name: file, status: "pass", detail: `${lines.pct}% of ${lines.total} lines` }));
-  checks.unshift({
-    name: `At least ${floor}% of llm-exe's lines run`,
-    status: total.lines.pct >= floor ? "pass" : "fail",
-    detail: `${total.lines.pct}% of lines, ${total.branches.pct}% of branches`,
-  });
-  return { checks, summary: `${total.lines.pct}% of lines, ${total.branches.pct}% of branches` };
+export async function coverageStage(candidate: Candidate, coverageDir: string, floor: number) {
+  const files = await readCoverage(coverageDir, candidate.mappedDist);
+  const sum = (key: "covered" | "total") => files.reduce((all, file) => all + file[key], 0);
+  const percent = (covered: number, total: number) => Math.floor((covered / total) * 1000) / 10;
+  const overall = percent(sum("covered"), sum("total"));
+  const checks: Check[] = [
+    {
+      name: `At least ${floor}% of llm-exe's lines run`,
+      status: overall >= floor ? "pass" : "fail",
+      detail: `${overall}% of ${sum("total")} lines`,
+    },
+    ...files
+      .sort((a, b) => a.covered / a.total - b.covered / b.total)
+      .map(({ file, covered, total, missed }): Check => ({
+        name: file,
+        status: "pass",
+        detail: `${percent(covered, total)}% of ${total} lines${missed.length > 0 ? `, not run: ${missed.slice(0, 12).join(", ")}${missed.length > 12 ? " and more" : ""}` : ""}`,
+      })),
+  ];
+  return { checks, summary: `${overall}% of ${sum("total").toLocaleString("en-US")} lines in ${files.length} files` };
 }
