@@ -1,0 +1,182 @@
+import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { cacheDir, canSandbox, mustRun, root, run } from "./process.ts";
+
+/** A build of llm-exe, packed exactly as npm would receive it. */
+export type Candidate = {
+  ref: string;
+  label: string;
+  sha: string;
+  fork: boolean;
+  /** Checkout the build came from. */
+  source: string;
+  tarball: string;
+  /** Same code built with a source map, used only to measure coverage. */
+  mappedDist: string;
+};
+
+const mirror = join(cacheDir, "llm-exe.git");
+const repoUrl = "https://github.com/llm-exe/llm-exe";
+const identity = [
+  "-c",
+  "user.name=pr-desk-gate",
+  "-c",
+  "user.email=gate@localhost",
+];
+
+export class MergeConflict extends Error {}
+
+const git = (args: string[], cwd = mirror) => mustRun("git", args, { cwd });
+
+export async function fetchMirror(): Promise<void> {
+  if (!existsSync(mirror)) {
+    await mustRun("git", ["clone", "-q", "--mirror", repoUrl, mirror], {
+      cwd: root,
+    });
+    return;
+  }
+  await git(["fetch", "-q", "--prune", "origin"]);
+}
+
+async function headOf(ref: string): Promise<string> {
+  const { ok, output } = await run(
+    "git",
+    ["rev-parse", "--verify", "-q", `${ref}^{commit}`],
+    { cwd: mirror },
+  );
+  if (!ok) throw new Error(`llm-exe has no ref called ${ref}`);
+  return output.trim();
+}
+
+/**
+ * `1062` or `pr:1062` is a pull request merged into development, because the
+ * merged result is what ships. Anything else is a branch, tag or commit.
+ */
+export async function buildCandidate(ref: string): Promise<Candidate> {
+  const pullNumber = /^(?:pr:|#)?(\d{1,6})$/.exec(ref)?.[1];
+  const base = await headOf("refs/heads/development");
+  if (!pullNumber) {
+    const sha = await headOf(ref);
+    return prepare({ ref, label: ref, fork: false, base: sha, merge: null });
+  }
+  const head = await headOf(`refs/pull/${pullNumber}/head`);
+  const branches = await git([
+    "for-each-ref",
+    "--format=%(refname)",
+    `--points-at=${head}`,
+    "refs/heads/",
+  ]);
+  return prepare({
+    ref: pullNumber,
+    label: `PR #${pullNumber} merged into development`,
+    // A head that no branch in the repository points at came from a fork.
+    fork: branches.trim() === "",
+    base,
+    merge: head,
+  });
+}
+
+async function prepare(plan: {
+  ref: string;
+  label: string;
+  fork: boolean;
+  base: string;
+  merge: string | null;
+}): Promise<Candidate> {
+  if (plan.fork && !canSandbox) {
+    throw new Error(
+      `${plan.label} comes from a fork, and this machine can't sandbox it. Refusing to run it.`,
+    );
+  }
+  const sha = plan.merge
+    ? `${plan.base.slice(0, 9)}+${plan.merge.slice(0, 9)}`
+    : plan.base.slice(0, 9);
+  const home = join(cacheDir, "candidates", sha);
+  const candidate: Candidate = {
+    ref: plan.ref,
+    label: plan.label,
+    sha,
+    fork: plan.fork,
+    source: join(home, "source"),
+    tarball: join(home, "llm-exe.tgz"),
+    mappedDist: join(home, "mapped"),
+  };
+  if (existsSync(join(home, "ready"))) return candidate;
+
+  await rm(home, { recursive: true, force: true });
+  await mkdir(home, { recursive: true });
+  await git(["worktree", "prune"]);
+  await git(["worktree", "add", "-q", "--detach", candidate.source, plan.base]);
+  if (plan.merge) {
+    const merged = await run(
+      "git",
+      [...identity, "merge", "-q", "--no-edit", plan.merge],
+      { cwd: candidate.source },
+    );
+    if (!merged.ok) {
+      throw new MergeConflict(
+        `${plan.label} has conflicts:\n${merged.output.trim()}`,
+      );
+    }
+  }
+  // Install scripts stay off: this step has network access.
+  await mustRun(
+    "npm",
+    ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline", "--loglevel=error"],
+    { cwd: candidate.source },
+  );
+  await pack(candidate.source, home, candidate.mappedDist);
+  await writeFile(join(home, "ready"), "");
+  return candidate;
+}
+
+export async function pack(
+  source: string,
+  home: string,
+  mappedDist: string | null,
+): Promise<void> {
+  if (mappedDist) {
+    await mustRun(
+      "npm",
+      ["run", "-s", "build:package", "--", "--sourcemap", "--out-dir", mappedDist],
+      { cwd: source, untrusted: true },
+    );
+  }
+  await mustRun("npm", ["run", "-s", "build:package"], {
+    cwd: source,
+    untrusted: true,
+  });
+  await mustRun("npm", ["pack", "--silent", "--ignore-scripts", "--pack-destination", home], {
+    cwd: source,
+  });
+  const packed = (await readdir(home)).find((file) =>
+    /^llm-exe-.*\.tgz$/.test(file),
+  );
+  if (!packed) throw new Error("npm pack produced no tarball");
+  await rename(join(home, packed), join(home, "llm-exe.tgz"));
+}
+
+/** Copies of PR desk with one build of llm-exe installed from its tarball. */
+export async function installApp(
+  candidate: Candidate,
+  name = "app",
+): Promise<string> {
+  const app = join(cacheDir, "candidates", candidate.sha, name);
+  await rm(app, { recursive: true, force: true });
+  await mkdir(app, { recursive: true });
+  for (const entry of ["src", "scenarios", "types", "testing", "gate", "fixtures", "tsconfig.json"]) {
+    await cp(join(root, entry), join(app, entry), { recursive: true });
+  }
+  const manifest = JSON.parse(
+    await readFile(join(root, "package.json"), "utf8"),
+  ) as { dependencies: Record<string, string> };
+  manifest.dependencies["llm-exe"] = `file:${candidate.tarball}`;
+  await writeFile(join(app, "package.json"), JSON.stringify(manifest, null, 2));
+  await mustRun(
+    "npm",
+    ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline", "--no-package-lock", "--loglevel=error"],
+    { cwd: app },
+  );
+  return app;
+}

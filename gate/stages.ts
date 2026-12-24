@@ -1,0 +1,384 @@
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { builtinModules } from "node:module";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import type { Candidate } from "./candidate.ts";
+import { root, run } from "./process.ts";
+import { compareSurface, readSurface, unusedNames } from "./surface.ts";
+
+export type Status = "pass" | "fail" | "warn" | "skip";
+export type Check = { name: string; status: Status; detail?: string };
+export type StageResult = {
+  id: string;
+  title: string;
+  status: Status;
+  summary: string;
+  ms: number;
+  checks: Check[];
+};
+
+export type ScenarioResult = {
+  file: string;
+  name: string;
+  passed: boolean;
+  todo: boolean | string;
+  skipped: boolean;
+  ms: number;
+  error: string | null;
+};
+
+type KnownIssue = { check: string; reason: string };
+
+/**
+ * Bugs already in llm-exe. They stay visible without blocking every pull
+ * request, and they speak up once fixed so the entry gets deleted.
+ */
+async function applyKnownIssues(checks: Check[]): Promise<Check[]> {
+  const known = JSON.parse(
+    await readFile(join(root, "gate/known-issues.json"), "utf8"),
+  ) as KnownIssue[];
+  return checks.map((check): Check => {
+    const issue = known.find((entry) => entry.check === check.name);
+    if (!issue) return check;
+    return check.status === "fail"
+      ? { ...check, status: "warn", detail: `Known: ${issue.reason} ${check.detail ?? ""}`.trim() }
+      : { ...check, status: "warn", detail: "Fixed. Delete it from gate/known-issues.json." };
+  });
+}
+
+const worst = (checks: Check[]): Status =>
+  checks.some(({ status }) => status === "fail")
+    ? "fail"
+    : checks.some(({ status }) => status === "warn")
+      ? "warn"
+      : "pass";
+
+export async function stage(
+  id: string,
+  title: string,
+  work: () => Promise<{ checks: Check[]; summary: string }>,
+): Promise<StageResult> {
+  const started = performance.now();
+  try {
+    const result = await work();
+    const checks = await applyKnownIssues(result.checks);
+    const { summary } = result;
+    return { id, title, status: worst(checks), summary, checks, ms: since(started) };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    return {
+      id,
+      title,
+      status: "fail",
+      summary: "The stage itself broke",
+      checks: [{ name: title, status: "fail", detail }],
+      ms: since(started),
+    };
+  }
+}
+
+const since = (started: number) => Math.round(performance.now() - started);
+
+const tsc = (app: string, args: string[]) =>
+  run("node", [join(app, "node_modules/typescript/bin/tsc"), ...args], {
+    cwd: app,
+    untrusted: true,
+  });
+
+/** What someone gets from `npm install llm-exe`. */
+export async function packageStage(candidate: Candidate, app: string) {
+  const installed = join(app, "node_modules/llm-exe");
+  const checks: Check[] = [];
+
+  const listed = await run("tar", ["-tzf", candidate.tarball], { cwd: app });
+  const strays = listed.output
+    .trim()
+    .split("\n")
+    .map((file) => file.replace(/^package\//, ""))
+    .filter((file) => !/^(dist\/index\.(js|mjs|d\.ts|d\.mts)|package\.json|readme\.md|license)$/i.test(file));
+  checks.push({
+    name: "Tarball holds only the build, readme and license",
+    status: strays.length === 0 ? "pass" : "fail",
+    detail: strays.join(", "),
+  });
+
+  const loaded = await run(
+    "node",
+    ["-e", `import("llm-exe").then((esm) => { const cjs = require("llm-exe"); console.log(JSON.stringify([Object.keys(esm).filter((k) => k !== "default" && k !== "module.exports").sort(), Object.keys(cjs).sort()])) })`],
+    { cwd: app, untrusted: true },
+  );
+  if (loaded.ok) {
+    const [esm, cjs] = JSON.parse(loaded.output) as [string[], string[]];
+    checks.push({
+      name: "import and require expose the same API",
+      status: esm.join() === cjs.join() ? "pass" : "fail",
+      detail: `${esm.length} with import, ${cjs.length} with require`,
+    });
+  } else {
+    checks.push({
+      name: "The package loads with import and require",
+      status: "fail",
+      detail: loaded.output.slice(-800),
+    });
+  }
+
+  const manifest = JSON.parse(
+    await readFile(join(installed, "package.json"), "utf8"),
+  ) as { dependencies?: Record<string, string> };
+  const declared = new Set(Object.keys(manifest.dependencies ?? {}));
+  const bundle = await readFile(join(installed, "dist/index.mjs"), "utf8");
+  const imported = [...bundle.matchAll(/^\s*(?:import|export)[^;]*?from\s*["']([^"'./][^"']*)["']|import\(["']([^"'./][^"']*)["']\)/gm)]
+    .map((match) => (match[1] ?? match[2] ?? "").split("/"))
+    .map(([scope = "", name]) => (scope.startsWith("@") ? `${scope}/${name}` : scope))
+    .filter((name) => !name.startsWith("node:") && !builtinModules.includes(name));
+  const undeclared = [...new Set(imported)].filter((name) => !declared.has(name));
+  checks.push({
+    name: "Every package the build imports is a declared dependency",
+    status: undeclared.length === 0 ? "pass" : "fail",
+    detail: undeclared.join(", ") || `${new Set(imported).size} imported`,
+  });
+
+  const [strict, types] = await Promise.all([
+    strictInstallCheck(candidate),
+    consumerTypeChecks(app),
+  ]);
+  checks.push(strict, ...types);
+  const failed = checks.filter(({ status }) => status === "fail").length;
+  return {
+    checks,
+    summary: `${checks.length - failed} of ${checks.length} install checks passed`,
+  };
+}
+
+/**
+ * npm's flat node_modules hides a missing dependency, because some other
+ * package usually brings it along. A linked install doesn't. It has to happen
+ * outside this folder, or Node finds the missing package in a parent.
+ */
+async function strictInstallCheck(candidate: Candidate): Promise<Check> {
+  const name = "Loads when only its declared dependencies are installed";
+  const folder = await mkdtemp(join(tmpdir(), "pr-desk-strict-"));
+  try {
+    await writeFile(join(folder, "package.json"), JSON.stringify({ name: "strict", version: "1.0.0", private: true }));
+    const installed = await run(
+      "npm",
+      ["install", candidate.tarball, "--install-strategy=linked", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline", "--loglevel=error"],
+      { cwd: folder },
+    );
+    if (!installed.ok) return { name, status: "fail", detail: installed.output.slice(-800) };
+    const loaded = await run(
+      "node",
+      ["-e", `import("llm-exe").then(() => require("llm-exe")).catch((error) => { console.log(error.message.split(" imported from")[0]); process.exit(1); })`],
+      { cwd: folder, untrusted: true },
+    );
+    return { name, status: loaded.ok ? "pass" : "fail", detail: loaded.output.trim() || undefined };
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+}
+
+/** The published types have to work under each module setting people use. */
+async function consumerTypeChecks(app: string): Promise<Check[]> {
+  const settings = [
+    { name: "ES modules (NodeNext)", type: "module", module: "NodeNext", resolution: "NodeNext" },
+    { name: "CommonJS (Node16)", type: "commonjs", module: "Node16", resolution: "Node16" },
+    { name: "Bundlers (Vite, Next)", type: "module", module: "ESNext", resolution: "Bundler" },
+  ];
+  const source = `import { createChatPrompt, createLlmExecutor, createParser, defineSchema, useLlm } from "llm-exe";
+const executor = createLlmExecutor({
+  llm: useLlm("openai.chat-mock.v1", { model: "mock" }),
+  prompt: createChatPrompt<{ topic: string }>("Rate {{topic}}"),
+  parser: createParser("json", { schema: defineSchema({ type: "object", properties: { score: { type: "number" } }, required: ["score"], additionalProperties: false }) }),
+});
+export async function rate(topic: string): Promise<number> {
+  const { score } = await executor.execute({ topic });
+  // @ts-expect-error a number is not a string
+  const wrong: string = score;
+  void wrong;
+  return score;
+}
+`;
+  return Promise.all(
+    settings.map(async (setting, index): Promise<Check> => {
+      const folder = join(app, `consumer-${index}`);
+      await mkdir(folder, { recursive: true });
+      await writeFile(join(folder, "package.json"), JSON.stringify({ type: setting.type }));
+      await writeFile(join(folder, "index.ts"), source);
+      await writeFile(
+        join(folder, "tsconfig.json"),
+        JSON.stringify({
+          compilerOptions: { strict: true, noEmit: true, target: "ES2022", module: setting.module, moduleResolution: setting.resolution, types: ["node"], typeRoots: ["../node_modules/@types"], skipLibCheck: false },
+          files: ["index.ts"],
+        }),
+      );
+      const result = await tsc(app, ["-p", folder]);
+      return {
+        name: `Types work for ${setting.name}`,
+        status: result.ok ? "pass" : "fail",
+        detail: result.ok ? undefined : result.output.slice(0, 800),
+      };
+    }),
+  );
+}
+
+/** llm-exe's own suite, split so it finishes in the time of its slowest part. */
+export async function ownTestsStage(candidate: Candidate, shards = 4) {
+  const jest = join(candidate.source, "node_modules/jest/bin/jest.js");
+  const [types, ...parts] = await Promise.all([
+    run("npm", ["run", "-s", "typecheck"], { cwd: candidate.source, untrusted: true }),
+    ...Array.from({ length: shards }, (_, index) =>
+      run(
+        "node",
+        ["--experimental-vm-modules", jest, "--config", "jest.config.ts", "--forceExit", "--maxWorkers=1", "--silent", `--shard=${index + 1}/${shards}`],
+        { cwd: candidate.source, untrusted: true },
+      ),
+    ),
+  ]);
+  const count = (label: string, output: string) =>
+    Number(new RegExp(`^Tests:.*?(\\d+) ${label}`, "m").exec(output)?.[1] ?? 0);
+  const passed = parts.reduce((sum, { output }) => sum + count("passed", output), 0);
+  const failed = parts.reduce((sum, { output }) => sum + count("failed", output), 0);
+  const failures = parts.flatMap(({ output }) =>
+    [...output.matchAll(/^\s+● (.+)$/gm)].map((match) => match[1] ?? ""),
+  );
+  const checks: Check[] = [
+    {
+      name: "llm-exe typechecks",
+      status: types?.ok ? "pass" : "fail",
+      detail: types?.ok ? undefined : types?.output.slice(0, 1200),
+    },
+    ...parts.map((part, index): Check => ({
+      name: `llm-exe tests, part ${index + 1} of ${shards}`,
+      status: part.ok && count("passed", part.output) > 0 ? "pass" : "fail",
+      detail: part.ok ? `${count("passed", part.output)} passed` : part.output.slice(-1500),
+    })),
+    ...[...new Set(failures)].map((name): Check => ({ name, status: "fail" })),
+  ];
+  return {
+    checks,
+    summary: failed > 0 ? `${failed} failed, ${passed} passed` : `${passed} tests passed`,
+  };
+}
+
+export async function typesStage(app: string) {
+  const result = await tsc(app, ["--noEmit", "-p", "."]);
+  const errors = result.output.split("\n").filter((line) => /error TS\d+/.test(line));
+  const checks: Check[] = result.ok
+    ? [{ name: "PR desk compiles against the published types", status: "pass" }]
+    : errors.map((line) => ({ name: line.split(": error ")[0] ?? "tsc", status: "fail", detail: line }));
+  return {
+    checks: checks.length > 0 ? checks : [{ name: "tsc", status: "fail" as const, detail: result.output.slice(-800) }],
+    summary: result.ok ? "No type errors" : `${errors.length} type errors`,
+  };
+}
+
+export async function runScenarios(
+  app: string,
+  { folder = "**", coverageDir }: { folder?: string; coverageDir?: string } = {},
+): Promise<ScenarioResult[]> {
+  const resultsFile = join(app, `results-${folder.replace(/\W/g, "") || "all"}.jsonl`);
+  await rm(resultsFile, { force: true });
+  const outcome = await run(
+    "node",
+    [
+      "--import",
+      "./testing/setup.ts",
+      "--test",
+      "--test-concurrency=4",
+      "--test-reporter=./testing/reporter.ts",
+      `--test-reporter-destination=${resultsFile}`,
+      `scenarios/${folder}/*.test.ts`,
+    ],
+    {
+      cwd: app,
+      untrusted: true,
+      timeoutMs: 180_000,
+      env: coverageDir ? { NODE_V8_COVERAGE: coverageDir } : {},
+    },
+  );
+  const lines = existsSync(resultsFile)
+    ? (await readFile(resultsFile, "utf8")).split("\n").filter(Boolean)
+    : [];
+  if (lines.length === 0) {
+    throw new Error(`No scenario ran.\n${outcome.output.slice(-2000)}`);
+  }
+  return lines.map((line) => {
+    const result = JSON.parse(line) as ScenarioResult;
+    return { ...result, file: relative(app, result.file).replace(/^.*scenarios\//, "scenarios/") };
+  });
+}
+
+export function scenarioChecks(results: ScenarioResult[]) {
+  const checks = results
+    .filter(({ skipped }) => !skipped)
+    .map((result): Check => {
+      const name = `${result.file.replace(/^scenarios\/|\.test\.ts$/g, "")}: ${result.name}`;
+      if (result.todo && result.passed) {
+        return { name, status: "warn", detail: "Marked as a known llm-exe bug, but it passes now. Remove the mark." };
+      }
+      if (result.todo) {
+        return { name, status: "pass", detail: `Known llm-exe bug: ${result.todo === true ? result.error : result.todo}` };
+      }
+      return { name, status: result.passed ? "pass" : "fail", detail: result.error ?? undefined };
+    });
+  const failed = checks.filter(({ status }) => status === "fail").length;
+  const known = results.filter(({ todo, passed }) => todo && !passed).length;
+  return {
+    checks,
+    summary: `${checks.length - failed} of ${checks.length} passed${known ? `, ${known} known bugs` : ""}`,
+  };
+}
+
+/** Everything public is used somewhere, and nothing public moved unnoticed. */
+export async function surfaceStage(candidate: Candidate, app: string) {
+  const surface = await readSurface(candidate, app);
+  const accepted = join(root, "gate/surface.json");
+  const { added, removed } = await compareSurface(surface, accepted);
+  const unused = await unusedNames(surface, app);
+  const total = Object.values(surface).reduce((sum, names) => sum + names.length, 0);
+  const checks: Check[] = [
+    ...removed.map((name): Check => ({ name, status: "fail", detail: "Was public, now gone. Breaking change." })),
+    ...added.map((name): Check => ({ name, status: "warn", detail: "New. Use it in a scenario, then run: npm run gate -- accept" })),
+    ...unused.map((name): Check => ({ name, status: "fail", detail: "Public, but nothing here uses it." })),
+    { name: "Public API compared with the accepted list", status: "pass", detail: `${total} names` },
+  ];
+  return {
+    checks,
+    summary: `${total - unused.length} of ${total} public names used${removed.length ? `, ${removed.length} removed` : ""}${added.length ? `, ${added.length} new` : ""}`,
+  };
+}
+
+export async function mapCoverage(candidate: Candidate, app: string): Promise<void> {
+  const dist = join(app, "node_modules/llm-exe/dist");
+  // Same code as the tarball plus the comment that points at the map.
+  await cp(join(candidate.mappedDist, "index.mjs"), join(dist, "index.mjs"));
+  await cp(join(candidate.mappedDist, "index.mjs.map"), join(dist, "index.mjs.map"));
+}
+
+export async function coverageStage(app: string, coverageDir: string, floor: number) {
+  const reportDir = join(app, "coverage");
+  const result = await run(
+    "node",
+    [join(app, "node_modules/c8/bin/c8.js"), "report", "--temp-directory", coverageDir, "--reports-dir", reportDir, "--reporter=json", "--reporter=json-summary", "--allowExternal", "--exclude-after-remap", "--include=**/source/src/**", "--exclude=", "--exclude-node-modules=false"],
+    { cwd: app, untrusted: true, env: { NODE_OPTIONS: "--max-old-space-size=4096" } },
+  );
+  const summaryFile = join(reportDir, "coverage-summary.json");
+  if (!result.ok || !existsSync(summaryFile)) {
+    throw new Error(`Coverage failed\n${result.output.slice(-1500)}`);
+  }
+  type Totals = { pct: number; covered: number; total: number };
+  const summary = JSON.parse(await readFile(summaryFile, "utf8")) as Record<string, { lines: Totals; functions: Totals; branches: Totals }>;
+  const { total, ...files } = summary;
+  if (!total || total.lines.total === 0) throw new Error("Coverage mapped no llm-exe source");
+  const checks: Check[] = Object.entries(files)
+    .map(([file, { lines }]) => ({ file: file.replace(/^.*\/source\//, ""), lines }))
+    .sort((a, b) => a.lines.pct - b.lines.pct)
+    .map(({ file, lines }) => ({ name: file, status: "pass", detail: `${lines.pct}% of ${lines.total} lines` }));
+  checks.unshift({
+    name: `At least ${floor}% of llm-exe's lines run`,
+    status: total.lines.pct >= floor ? "pass" : "fail",
+    detail: `${total.lines.pct}% of lines, ${total.branches.pct}% of branches`,
+  });
+  return { checks, summary: `${total.lines.pct}% of lines, ${total.branches.pct}% of branches` };
+}
