@@ -29,6 +29,9 @@ export type ScenarioResult = {
   error: string | null;
 };
 
+/** Starts the note on a known bug that this build fixes. */
+export const fixedMark = "Marked as a known llm-exe bug, but it passes now.";
+
 type KnownIssue = { check: string; reason: string };
 
 /**
@@ -319,7 +322,7 @@ export function scenarioChecks(results: ScenarioResult[]) {
     .map((result): Check => {
       const name = `${result.file.replace(/^scenarios\/|\.test\.ts$/g, "")}: ${result.name}`;
       if (result.todo && result.passed) {
-        return { name, status: "warn", detail: "Marked as a known llm-exe bug, but it passes now. Remove the mark." };
+        return { name, status: "warn", detail: `${fixedMark} Remove the mark.` };
       }
       if (result.todo) {
         return { name, status: "pass", detail: `Known llm-exe bug: ${result.todo === true ? result.error : result.todo}` };

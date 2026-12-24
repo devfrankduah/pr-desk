@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GateReport } from "./gate.ts";
 import { root } from "./process.ts";
+import { fixedMark } from "./stages.ts";
 
 type BugReport = {
   summary: { ranAt: string; llmExe: string; fixes: number; testable: number; caught: number; caughtByApp: number; overlaps: number; noBuild: number };
@@ -82,8 +83,19 @@ function queueSection(reports: GateReport[]): string {
   const rows = reports
     .sort((a, b) => Number(a.ref) - Number(b.ref))
     .map((report) => {
-      const problem = report.stages.flatMap(({ checks }) => checks).find(({ status }) => status === "fail");
-      return `<tr><td>${pull(Number(report.ref))}</td><td><span class="mark ${report.verdict === "safe" ? "pass" : "fail"}">${report.verdict === "safe" ? "Safe" : "Blocked"}</span></td><td>${problem ? `${text(problem.name)}<span class="quiet block">${text((problem.detail ?? "").slice(0, 220))}</span>` : "Everything passed"}</td></tr>`;
+      const checks = report.stages.flatMap((stage) => stage.checks);
+      const problem = checks.find(({ status }) => status === "fail");
+      const fixed = checks.filter(({ detail }) => detail?.startsWith(fixedMark)).map(({ name }) => name.replace(/^.*?: /, ""));
+      const added = checks.filter(({ detail }) => detail?.startsWith("New. ")).length;
+      const notes = [
+        ...fixed.map((name) => `Fixes a known bug: ${name}`),
+        ...(added > 0 ? [`Adds ${added} public name${added === 1 ? "" : "s"} the desk doesn't use yet`] : []),
+      ];
+      const story = problem
+        ? [problem.name, (problem.detail ?? "").slice(0, 220)]
+        : ["Everything passed"];
+      const [first = "", ...rest] = [...story, ...notes].filter(Boolean);
+      return `<tr><td>${pull(Number(report.ref))}</td><td><span class="mark ${report.verdict === "safe" ? "pass" : "fail"}">${report.verdict === "safe" ? "Safe" : "Blocked"}</span></td><td>${text(first)}${rest.map((line) => `<span class="quiet block">${text(line)}</span>`).join("")}</td></tr>`;
     })
     .join("");
   return `<section><h2>Open pull requests</h2><p>Each one merged into development, built, installed and run.</p><div class="scroll"><table><thead><tr><th>PR</th><th>Result</th><th>What happened</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
