@@ -1,5 +1,6 @@
-import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { buildCandidate, fetchMirror, installApp } from "./candidate.ts";
@@ -22,6 +23,9 @@ type BugResult = Fix & { outcome: Outcome; catches: Catch[] };
 const mirror = join(cacheDir, "llm-exe.git");
 const workers = 2;
 
+/** Left out: the check for it was written after reading llm-exe's own test. */
+const notBlind = [969];
+
 async function listFixes(): Promise<Fix[]> {
   const query = await mustRun(
     "gh",
@@ -36,7 +40,7 @@ async function listFixes(): Promise<Fix[]> {
     files: { path: string }[];
   }[];
   return pulls
-    .filter(({ title }) => title.startsWith("fix"))
+    .filter(({ title, number }) => title.startsWith("fix") && !notBlind.includes(number))
     .filter(({ files }) =>
       files.some(({ path }) => path.startsWith("src/") && !path.endsWith(".test.ts")),
     )
@@ -77,14 +81,21 @@ const broken = (error: unknown): Check[] => [
 const failures = (checks: Check[]) => checks.filter(({ status }) => status === "fail");
 
 const { values } = parseArgs({
-  options: { only: { type: "string" }, name: { type: "string", default: "bugs" } },
+  options: {
+    only: { type: "string" },
+    part: { type: "string" },
+    name: { type: "string", default: "bugs" },
+  },
 });
 
 await fetchMirror();
 const base = await buildCandidate("development");
 const installed = await installApp(base, "bugs-app");
 const only = values.only?.split(",").map(Number);
-const fixes = (await listFixes()).filter(({ number }) => !only || only.includes(number));
+const [part = 1, parts = 1] = (values.part ?? "1/1").split("/").map(Number);
+const fixes = (await listFixes())
+  .filter(({ number }) => !only || only.includes(number))
+  .filter((_, index) => index % parts === part - 1);
 
 const lanes = await Promise.all(
   Array.from({ length: workers }, async (_, index) => {
@@ -115,7 +126,7 @@ if (controlFailures.length > 0) {
   process.exit(2);
 }
 
-const results = await pool(fixes, workers, async (fix, slot): Promise<BugResult> => {
+const fresh = await pool(fixes, workers, async (fix, slot): Promise<BugResult> => {
   const lane = lanes[slot];
   if (!lane) throw new Error(`No lane ${slot}`);
   if (!(await undo(fix, lane.source))) return { ...fix, outcome: "overlaps", catches: [] };
@@ -131,6 +142,17 @@ const results = await pool(fixes, workers, async (fix, slot): Promise<BugResult>
   return { ...fix, outcome, catches };
 });
 
+// A run of some fixes updates the report and keeps the rest, as long as they
+// were measured on the same llm-exe.
+const file = join(root, `reports/${values.name}.json`);
+const earlier = existsSync(file)
+  ? (JSON.parse(await readFile(file, "utf8")) as { summary: { llmExe: string }; results: BugResult[] })
+  : null;
+const kept = earlier?.summary.llmExe === base.sha
+  ? earlier.results.filter(({ number }) => !fresh.some((result) => result.number === number))
+  : [];
+const results = [...kept, ...fresh].sort((a, b) => a.number - b.number);
+
 const count = (outcome: Outcome) => results.filter((result) => result.outcome === outcome).length;
 const testable = count("caught") + count("missed");
 const byApp = results.filter(({ catches }) => catches.some(({ by }) => by === "app")).length;
@@ -145,6 +167,6 @@ const summary = {
   noBuild: count("no build"),
 };
 await mkdir(join(root, "reports"), { recursive: true });
-await writeFile(join(root, `reports/${values.name}.json`), `${JSON.stringify({ summary, results }, null, 2)}\n`);
+await writeFile(file, `${JSON.stringify({ summary, results }, null, 2)}\n`);
 console.log(`\nCaught ${summary.caught} of ${testable} bugs put back (${byApp} by the app itself).`);
 console.log(`${summary.overlaps} could not be undone cleanly and ${summary.noBuild} did not build, so they were not counted.`);
