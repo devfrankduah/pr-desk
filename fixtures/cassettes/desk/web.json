@@ -7,6 +7,9 @@
         "authorization",
         "content-type"
       ],
+      "credentials": [
+        "authorization: Bearer [OPENAI_API_KEY]"
+      ],
       "body": {
         "messages": [
           {
@@ -80,6 +83,9 @@
       "headerNames": [
         "authorization",
         "content-type"
+      ],
+      "credentials": [
+        "authorization: Bearer [OPENAI_API_KEY]"
       ],
       "body": {
         "messages": [
@@ -155,6 +161,9 @@
         "authorization",
         "content-type"
       ],
+      "credentials": [
+        "authorization: Bearer [OPENAI_API_KEY]"
+      ],
       "body": {
         "messages": [
           {
@@ -228,6 +237,9 @@
       "headerNames": [
         "authorization",
         "content-type"
+      ],
+      "credentials": [
+        "authorization: Bearer [OPENAI_API_KEY]"
       ],
       "body": {
         "messages": [
@@ -303,6 +315,9 @@
         "authorization",
         "content-type"
       ],
+      "credentials": [
+        "authorization: Bearer [OPENAI_API_KEY]"
+      ],
       "body": {
         "messages": [
           {
@@ -377,6 +392,9 @@
         "authorization",
         "content-type"
       ],
+      "credentials": [
+        "authorization: Bearer [OPENAI_API_KEY]"
+      ],
       "body": {
         "messages": [
           {
@@ -450,6 +468,9 @@
       "headerNames": [
         "authorization",
         "content-type"
+      ],
+      "credentials": [
+        "authorization: Bearer [OPENAI_API_KEY]"
       ],
       "body": {
         "messages": [
@@ -573,6 +594,9 @@
         "authorization",
         "content-type"
       ],
+      "credentials": [
+        "authorization: Bearer [OPENAI_API_KEY]"
+      ],
       "body": {
         "messages": [
           {
@@ -647,6 +671,9 @@
         "authorization",
         "content-type"
       ],
+      "credentials": [
+        "authorization: Bearer [OPENAI_API_KEY]"
+      ],
       "body": {
         "messages": [
           {
@@ -720,6 +747,9 @@
       "headerNames": [
         "authorization",
         "content-type"
+      ],
+      "credentials": [
+        "authorization: Bearer [OPENAI_API_KEY]"
       ],
       "body": {
         "messages": [
@@ -885,6 +915,9 @@
       "headerNames": [
         "authorization",
         "content-type"
+      ],
+      "credentials": [
+        "authorization: Bearer [OPENAI_API_KEY]"
       ],
       "body": {
         "messages": [

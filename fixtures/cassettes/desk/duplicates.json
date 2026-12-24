@@ -7,6 +7,9 @@
         "authorization",
         "content-type"
       ],
+      "credentials": [
+        "authorization: Bearer [OPENAI_API_KEY]"
+      ],
       "body": {
         "input": [
           "fix(parser): stop number parser truncating numbers with an attached unit\n\ndocs/parser/included-parsers.md\nsrc/parser/parsers/NumberParser.test.ts\nsrc/parser/parsers/NumberParser.ts\n\n## Description\n\nThe number parser returned part of a number when a unit or a second dot was attached to it: `\"2.5GB\"` gave `2`, `\"3.5k\"` gave `3`, `\"1,234k\"` gave `1`, `\"$2.5M\"` gave `2`, `\"4.0.1\"` gave `4` and `\"192.168.1.1\"` gave `192.168`. The token regex ends in `(?![\\w])`. When that check fails, the engine backtracks to a shorter prefix that ends just before a `.` or a `,`, and that prefix passes.\n\nThe regex now captures the cut-off `.<digit>` or `,<3 digits>` in a lookahead group. If the o",
@@ -1353,6 +1356,9 @@
       "headerNames": [
         "authorization",
         "content-type"
+      ],
+      "credentials": [
+        "authorization: Bearer [OPENAI_API_KEY]"
       ],
       "body": {
         "messages": [

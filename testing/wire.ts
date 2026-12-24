@@ -19,6 +19,8 @@ export type WireCall = {
   method: string;
   url: string;
   headerNames: string[];
+  /** Which key went out in which header, by name: "x-api-key: [ANTHROPIC_API_KEY]". */
+  credentials: string[];
   body: unknown;
 };
 
@@ -57,13 +59,12 @@ let failedCalls = 0;
 
 /** True once a provider refused a call, so no snapshot is saved from it. */
 export const recordingFailed = (): boolean => failedCalls > 0;
-const secretEnvNames = Object.keys(process.env).filter((name) =>
-  /(_API_KEY|_TOKEN|SECRET|ACCESS_KEY_ID)$/.test(name),
-);
+const isSecretName = (name: string) =>
+  /(_API_KEY|_TOKEN|SECRET_ACCESS_KEY|ACCESS_KEY_ID)$/.test(name);
 
 function redact(text: string): string {
   let safe = text;
-  for (const name of secretEnvNames) {
+  for (const name of Object.keys(process.env).filter(isSecretName)) {
     const value = process.env[name];
     if (value && value.length >= 8) safe = safe.replaceAll(value, `[${name}]`);
   }
@@ -88,6 +89,12 @@ async function toCall(
     method: request.method,
     url: redact(request.url),
     headerNames: [...request.headers.keys()].sort(),
+    credentials: ["authorization", "x-api-key", "x-goog-api-key"].flatMap((name) => {
+      const value = request.headers.get(name);
+      // AWS signatures change with the clock.
+      if (value === null || value.startsWith("AWS4-")) return [];
+      return [`${name}: ${redact(value)}`];
+    }),
     body: parseBody(text),
   };
 }
@@ -236,6 +243,11 @@ function replayFrom(file: string): Wire {
     );
     if (missing.length > 0) {
       problems.push(`${call.url} no longer sends ${missing.join(", ")}`);
+    }
+    if (!isDeepStrictEqual(match.request.credentials, call.credentials)) {
+      problems.push(
+        `${call.url} got a different key. Recorded ${match.request.credentials.join(", ")}, sent ${call.credentials.join(", ")}`,
+      );
     }
     unused.delete(match);
     return toResponse(match.reply);
