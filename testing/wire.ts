@@ -49,6 +49,10 @@ export const wireMode: "replay" | "record" =
   process.env.DESK_WIRE === "record" ? "record" : "replay";
 
 const realFetch = globalThis.fetch;
+
+/** Recording costs money, so a loop that won't stop is cut off here. */
+const recordLimit = Number(process.env.DESK_RECORD_LIMIT ?? 20);
+let recordedCalls = 0;
 const secretEnvNames = Object.keys(process.env).filter((name) =>
   /(_API_KEY|_TOKEN|SECRET|ACCESS_KEY_ID)$/.test(name),
 );
@@ -149,6 +153,9 @@ function recordTo(file: string): Wire {
   const restore = install(async (input, init) => {
     const request = await toCall(input, init);
     calls.push(request);
+    if (++recordedCalls > recordLimit) {
+      throw new Error(`Stopped recording after ${recordLimit} calls`);
+    }
     const response = await realFetch(input, init);
     const text = redact(await response.clone().text());
     const headers: Record<string, string> = {};

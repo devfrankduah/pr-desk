@@ -4,14 +4,17 @@
   "private": true,
   "description": "Triage desk for a pull request queue, built on llm-exe, plus a gate that proves an llm-exe build is safe to merge.",
   "type": "module",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "desk": "node src/cli.ts",
     "gate": "node gate/cli.ts",
     "bugs": "node gate/bugs.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --import ./testing/setup.ts --test --test-concurrency=4 'scenarios/**/*.test.ts'",
-    "record": "DESK_WIRE=record node --import ./testing/setup.ts --test --test-concurrency=1"
+    "record": "node testing/record.ts",
+    "report": "node gate/report.ts"
   },
   "dependencies": {
     "llm-exe": "file:.cache/candidates/current/llm-exe.tgz"
