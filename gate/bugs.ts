@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { buildCandidate, fetchMirror, installApp } from "./candidate.ts";
 import { cacheDir, mustRun, pool, root, run } from "./process.ts";
-import { runScenarios, scenarioChecks, typesStage } from "./stages.ts";
+import { consumerTypeChecks, runScenarios, scenarioChecks, typesStage } from "./stages.ts";
 import type { Check } from "./stages.ts";
 
 /**
@@ -67,7 +67,7 @@ async function undo(fix: Fix, source: string): Promise<boolean> {
 
 async function checkBuild(app: string) {
   const [types, desk, surface] = await Promise.all([
-    typesStage(app).then(({ checks }) => checks),
+    Promise.all([typesStage(app).then(({ checks }) => checks), consumerTypeChecks(app)]).then((all) => all.flat()),
     runScenarios(app, { folder: "desk" }).then((results) => scenarioChecks(results).checks).catch(broken),
     runScenarios(app, { folder: "surface" }).then((results) => scenarioChecks(results).checks).catch(broken),
   ]);

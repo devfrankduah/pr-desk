@@ -180,13 +180,15 @@ async function strictInstallCheck(candidate: Candidate): Promise<Check> {
 }
 
 /** The published types have to work under each module setting people use. */
-async function consumerTypeChecks(app: string): Promise<Check[]> {
+export async function consumerTypeChecks(app: string): Promise<Check[]> {
   const settings = [
-    { name: "ES modules (NodeNext)", type: "module", module: "NodeNext", resolution: "NodeNext" },
-    { name: "CommonJS (Node16)", type: "commonjs", module: "Node16", resolution: "Node16" },
-    { name: "Bundlers (Vite, Next)", type: "module", module: "ESNext", resolution: "Bundler" },
+    { name: "ES modules (NodeNext)", type: "module", module: "NodeNext", resolution: "NodeNext", target: "ES2022" },
+    { name: "CommonJS (Node16)", type: "commonjs", module: "Node16", resolution: "Node16", target: "ES2022" },
+    { name: "Bundlers (Vite, Next)", type: "module", module: "ESNext", resolution: "Bundler", target: "ES2022" },
+    // Nothing newer than ES2020 is built in here, so llm-exe has to bring its own.
+    { name: "Older projects (ES2020)", type: "commonjs", module: "CommonJS", resolution: "Node10", target: "ES2020" },
   ];
-  const source = `import { createChatPrompt, createLlmExecutor, createParser, defineSchema, useLlm } from "llm-exe";
+  const source = `import { createChatPrompt, createLlmExecutor, createParser, defineSchema, isLlmExeError, useLlm } from "llm-exe";
 const executor = createLlmExecutor({
   llm: useLlm("openai.chat-mock.v1", { model: "mock" }),
   prompt: createChatPrompt<{ topic: string }>("Rate {{topic}}"),
@@ -199,6 +201,7 @@ export async function rate(topic: string): Promise<number> {
   void wrong;
   return score;
 }
+export const cause = (thrown: unknown): unknown => (isLlmExeError(thrown) ? thrown.cause : undefined);
 `;
   return Promise.all(
     settings.map(async (setting, index): Promise<Check> => {
@@ -209,7 +212,7 @@ export async function rate(topic: string): Promise<number> {
       await writeFile(
         join(folder, "tsconfig.json"),
         JSON.stringify({
-          compilerOptions: { strict: true, noEmit: true, target: "ES2022", module: setting.module, moduleResolution: setting.resolution, types: ["node"], typeRoots: ["../node_modules/@types"], skipLibCheck: false },
+          compilerOptions: { strict: true, noEmit: true, target: setting.target, lib: [setting.target, "DOM"], module: setting.module, moduleResolution: setting.resolution, types: [], skipLibCheck: false },
           files: ["index.ts"],
         }),
       );
@@ -336,7 +339,8 @@ export async function surfaceStage(candidate: Candidate, app: string) {
   const surface = await readSurface(candidate, app);
   const accepted = join(root, "gate/surface.json");
   const { added, removed } = await compareSurface(surface, accepted);
-  const unused = await unusedNames(surface, app);
+  // A brand new name can't be used here yet, so it only gets the warning below.
+  const unused = (await unusedNames(surface, app)).filter((name) => !added.includes(name));
   const total = Object.values(surface).reduce((sum, names) => sum + names.length, 0);
   const checks: Check[] = [
     ...removed.map((name): Check => ({ name, status: "fail", detail: "Was public, now gone. Breaking change." })),
