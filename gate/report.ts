@@ -60,7 +60,7 @@ function bugSection(bugs: BugReport, first: FirstPass): string {
 <div class="grid">${cells}</div>
 <ul class="key">${key}</ul>
 <p>Checks were then added for the kinds of bug it missed, and the same run now catches ${summary.caught}. Only the first run was blind, so that is the number to judge it by.</p>
-<p class="quiet">${summary.caughtByApp} of them broke the app itself. Of ${summary.fixes} fixes merged since June, ${summary.overlaps} overlap with later work and ${summary.noBuild} did not build once undone, so they were not counted.</p>
+<p class="quiet">${summary.caughtByApp} of them broke the app itself. Of ${summary.fixes} fixes merged since June, ${summary.overlaps} overlap with later work${summary.noBuild > 0 ? ` and ${summary.noBuild} did not build once undone` : ""}, so they were not counted.</p>
 <details><summary>Every bug and what caught it</summary><div class="scroll"><table><thead><tr><th>Fix</th><th>Bug</th><th>Caught by</th></tr></thead><tbody>${rows}</tbody></table></div></details>
 </section>`;
 }
@@ -83,7 +83,8 @@ function togetherNote(together: GateReport | undefined): string {
   if (!together) return "";
   const numbers = together.ref.split("+").map(Number);
   const fixed = together.stages.flatMap(({ checks }) => checks).filter(({ detail }) => detail?.startsWith(fixedMark)).length;
-  return `<p><span class="mark ${together.verdict === "safe" ? "pass" : "fail"}">${together.verdict === "safe" ? "Safe" : "Blocked"}</span> ${numbers.length} of them merged together: ${numbers.map(pull).join(", ")}.${fixed > 0 ? ` Together they fix ${fixed} known bugs.` : ""}</p>`;
+  const own = together.stages.find(({ id }) => id === "own");
+  return `<p><span class="mark ${together.verdict === "safe" ? "pass" : "fail"}">${together.verdict === "safe" ? "Safe" : "Blocked"}</span> ${numbers.length} of them merged together: ${numbers.map(pull).join(", ")}.${fixed > 0 ? ` Together they fix ${fixed} known bugs.` : ""}${own ? ` llm-exe's own tests on that merge: ${text(own.summary)}.` : ""}</p>`;
 }
 
 function queueSection(reports: GateReport[], together: GateReport | undefined): string {
@@ -163,7 +164,10 @@ export function writeReport(): string {
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
   const bugs = existsSync(join(folder, "bugs.json")) ? read<BugReport>("bugs.json") : null;
   const first = JSON.parse(readFileSync(join(root, "gate/first-pass.json"), "utf8")) as FirstPass;
-  const checks = development.stages.flatMap((stage) => stage.checks).length;
+  // Coverage lists every source file, which is a table and not a set of checks.
+  const checks = development.stages
+    .map((stage) => (stage.id === "coverage" ? 1 : stage.checks.length))
+    .reduce((sum, count) => sum + count, 0);
   const day = new Date(development.startedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
