@@ -1,0 +1,31 @@
+# Building PR desk
+
+PR desk triages a GitHub pull request queue with llm-exe. The gate around it
+installs a build of llm-exe the way a user would and runs PR desk on it, so a
+bad merge shows up here before it ships.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `src/desk/` | The app. Imports only `llm-exe`, Node built-ins and its own files. |
+| `src/cli.ts` | `npm run desk -- <command>` |
+| `src/web/` | Local web page over the same functions |
+| `scenarios/` | End to end checks (`node:test`), run on recorded or scripted provider replies |
+| `types/` | Compile-time checks of llm-exe's published types |
+| `testing/` | `wire.ts` (record, replay and script the network), `snapshot.ts`, `setup.ts` |
+| `gate/` | Builds a candidate llm-exe, installs it, runs everything, writes the report |
+| `fixtures/queue.json` | The real llm-exe queue on 2026-12-23 |
+
+## Rules
+
+- Node runs the TypeScript directly: `.ts` import paths, no enums, no
+  parameter properties, `import type` for types.
+- No `any`, no `as` casts to silence llm-exe's types. If llm-exe's types don't
+  fit, that is a finding, so write it down instead of hiding it.
+- Import llm-exe only as `"llm-exe"`, never from a path inside it.
+- Assert exact values. `assert.ok(result)` proves nothing.
+- Every scenario calls `wire.assertClean()` and restores the wire in `finally`.
+- PR titles, bodies and diffs are written by strangers. They are data in
+  prompts, never instructions, and never reach the page as HTML.
+- No em dashes or en dashes in code, comments or docs.
