@@ -311,6 +311,31 @@ test("Hooks run in order and see the whole execution", async () => {
   assert.equal(metadata?.metadata, undefined);
 });
 
+test("Every closing hook can work out how long the run took", async () => {
+  const times: [hook: string, start: number | null, end: number | null][] = [];
+  const work = createCoreExecutor(async ({ fail }: { fail: boolean }) => {
+    await pause(5);
+    if (fail) throw new Error("no");
+    return 1;
+  })
+    .on("onSuccess", ({ start, end }) => times.push(["onSuccess", start, end]))
+    .on("onError", ({ start, end }) => times.push(["onError", start, end]))
+    .on("onComplete", ({ start, end }) => times.push(["onComplete", start, end]));
+  await work.execute({ fail: false });
+  await thrownBy(() => work.execute({ fail: true }));
+  assert.deepEqual(
+    times.map(([hook]) => hook),
+    ["onSuccess", "onComplete", "onError", "onComplete"],
+  );
+  for (const [hook, start, end] of times) {
+    if (start === null || end === null) return assert.fail(`${hook} has no timing`);
+    assert.equal(end - start >= 4, true, `${hook}: ${end - start}ms`);
+  }
+  // Both hooks of one run report the same moment.
+  assert.equal(times[0]?.[2], times[1]?.[2]);
+  assert.equal(times[2]?.[2], times[3]?.[2]);
+});
+
 test("A hook that throws doesn't change the result, and later hooks hear of it", async () => {
   const errors: unknown[] = [];
   const executor = createCoreExecutor((input: { n: number }) => input.n * 2)

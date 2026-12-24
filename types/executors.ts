@@ -220,6 +220,23 @@ export type CoreExecutorTypes = [
   Expect<Equal<ReturnType<typeof twice.getTraceId>, string | null>>,
 ];
 
+/** Members a consumer can read that are any, or a list of any. */
+type Untyped<T> = {
+  [K in keyof T]-?: IsAny<T[K]> extends true
+    ? K
+    : T[K] extends readonly (infer Item)[]
+      ? IsAny<Item> extends true
+        ? K
+        : never
+      : never;
+}[keyof T];
+
+// promptFn is any today. Nothing else may join it.
+export type NothingIsUntyped = [
+  Expect<Equal<Untyped<typeof twice>, never>>,
+  Expect<Equal<Exclude<Untyped<typeof hooked>, "promptFn">, never>>,
+];
+
 // ------------------------------------------------------------------ hooks
 
 export const hooked = createLlmExecutor(

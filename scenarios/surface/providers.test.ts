@@ -145,31 +145,58 @@ const shorthandFamilies: Record<
   ollama: { url: () => ollamaUrl, auth: [], reply: ollamaReply() },
 };
 
+/** Dropping one of these warnings is a bug. Adding another is not. */
 const deprecated: Shorthand[] = [
   "openai.gpt-4.1",
   "openai.gpt-4.1-mini",
   "openai.gpt-4o",
   "openai.gpt-4o-mini",
+  "openai.gpt-5-mini",
+  "openai.gpt-5-nano",
+  "openai.o3",
+  "openai.o4-mini",
+  "anthropic.claude-sonnet-4-5",
+  "anthropic.claude-opus-4-6",
+  "anthropic.claude-3-7-sonnet",
+  "anthropic.claude-3-5-sonnet",
+  "anthropic.claude-3-5-haiku",
+  "anthropic.claude-3-opus",
+  "google.gemini-2.5-flash",
+  "google.gemini-2.5-pro",
+  "google.gemini-2.0-flash",
+  "google.gemini-2.0-flash-lite",
+  "google.gemini-1.5-pro",
+  "xai.grok-3",
+  "xai.grok-4-fast",
+  "xai.grok-4-1-fast",
+  "xai.grok-2",
+  "xai.grok-3-mini",
+  "xai.grok-4",
+  "deepseek.chat",
+  "deepseek.v4-flash",
 ];
 
 // These run first, because a shorthand warns only once per process.
 for (const shorthand of deprecated) {
   test(`${shorthand} announces its deprecation once`, async () => {
+    const [vendor = ""] = shorthand.split(".");
+    const reply = shorthandFamilies[vendor]?.reply ?? openAiReply();
     const llm = useLlm(shorthand);
     llm.withTraceId("trace-1");
-    const first = await capturedWarnings(() => exchange(llm, openAiReply()));
+    const first = await capturedWarnings(() => exchange(llm, reply));
     assert.deepEqual(
       first.warnings.map(({ name }) => name),
       ["DeprecationWarning"],
     );
+    assert.equal(first.warnings[0]?.message.includes(shorthand), true);
     const warning = asRecord({ ...first.warnings[0] });
     assert.equal(warning.code, "LLM_EXE_DEPRECATED");
     const detail = asRecord(JSON.parse(String(warning.detail)));
     assert.equal(detail.shorthand, shorthand);
     assert.equal(detail.model, shorthands[shorthand]);
-    assert.equal(detail.provider, "openai.chat");
+    assert.equal(detail.provider, `${vendor}.chat`);
     assert.equal(detail.traceId, "trace-1");
-    const second = await capturedWarnings(() => exchange(llm, openAiReply()));
+    const second = await capturedWarnings(() => exchange(llm, reply));
     assert.deepEqual(second.warnings, []);
   });
 }
@@ -1964,6 +1991,28 @@ test(
     );
   },
 );
+
+test("Ollama gets a tool conversation in its own shape", async () => {
+  const dialogue = createDialogue("weather")
+    .addUserMessage("Weather in Accra?")
+    .addToolCallMessage({ id: "call_1", name: "get_weather", arguments: '{"city":"Accra"}' })
+    .addToolMessage('{"celsius":31}', "get_weather", "call_1");
+  const { body } = await exchange(
+    useLlm("ollama.qwen3"),
+    ollamaReply(["31 C"]),
+    dialogue.getHistory(),
+  );
+  // Unlike OpenAI, it wants arguments as an object and results named by tool.
+  assert.deepEqual(body.messages, [
+    { role: "user", content: "Weather in Accra?" },
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [{ function: { name: "get_weather", arguments: { city: "Accra" } } }],
+    },
+    { role: "tool", tool_name: "get_weather", content: '{"celsius":31}' },
+  ]);
+});
 
 test("Anthropic groups parallel tool results into one user turn", async () => {
   const dialogue = createDialogue("weather")
