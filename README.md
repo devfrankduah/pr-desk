@@ -27,6 +27,7 @@ from GitHub instead of the saved copy.
 ```bash
 npm run gate                  # development
 npm run gate -- 1062          # a pull request merged into development
+npm run gate -- 1060+1062     # both merged together, in that order
 npm run gate -- v3.0.7        # any tag, branch or commit
 npm run report                # reports/report.html
 ```

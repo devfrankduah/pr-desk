@@ -230,7 +230,7 @@ export const cause = (thrown: unknown): unknown => (isLlmExeError(thrown) ? thro
 }
 
 /** llm-exe's own suite, split so it finishes in the time of its slowest part. */
-export async function ownTestsStage(candidate: Candidate, shards = 4) {
+export async function ownTestsStage(candidate: Candidate, shards = 2) {
   const jest = join(candidate.source, "node_modules/jest/bin/jest.js");
   const [types, ...parts] = await Promise.all([
     run("npm", ["run", "-s", "typecheck"], { cwd: candidate.source, untrusted: true }),
@@ -364,7 +364,7 @@ export async function useMappedBuild(candidate: Candidate, app: string): Promise
 
 export async function coverageStage(candidate: Candidate, coverageDir: string, floor: number) {
   // A pull request that adds a feature lowers this without breaking anything.
-  const isPullRequest = /^\d+$/.test(candidate.ref);
+  const isPullRequest = /^\d+(\+\d+)*$/.test(candidate.ref);
   const files = await readCoverage(coverageDir, candidate.mappedDist);
   const sum = (key: "covered" | "total") => files.reduce((all, file) => all + file[key], 0);
   const percent = (covered: number, total: number) => Math.floor((covered / total) * 1000) / 10;

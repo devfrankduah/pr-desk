@@ -78,7 +78,15 @@ function gateSection(report: GateReport): string {
   return `<ol class="stages">${stages}</ol>`;
 }
 
-function queueSection(reports: GateReport[]): string {
+/** Pull requests that pass alone can still break each other. */
+function togetherNote(together: GateReport | undefined): string {
+  if (!together) return "";
+  const numbers = together.ref.split("+").map(Number);
+  const fixed = together.stages.flatMap(({ checks }) => checks).filter(({ detail }) => detail?.startsWith(fixedMark)).length;
+  return `<p><span class="mark ${together.verdict === "safe" ? "pass" : "fail"}">${together.verdict === "safe" ? "Safe" : "Blocked"}</span> ${numbers.length} of them merged together: ${numbers.map(pull).join(", ")}.${fixed > 0 ? ` Together they fix ${fixed} known bugs.` : ""}</p>`;
+}
+
+function queueSection(reports: GateReport[], together: GateReport | undefined): string {
   if (reports.length === 0) return "";
   const rows = reports
     .sort((a, b) => Number(a.ref) - Number(b.ref))
@@ -98,7 +106,7 @@ function queueSection(reports: GateReport[]): string {
       return `<tr><td>${pull(Number(report.ref))}</td><td><span class="mark ${report.verdict === "safe" ? "pass" : "fail"}">${report.verdict === "safe" ? "Safe" : "Blocked"}</span></td><td>${text(first)}${rest.map((line) => `<span class="quiet block">${text(line)}</span>`).join("")}</td></tr>`;
     })
     .join("");
-  return `<section><h2>Open pull requests</h2><p>Each one merged into development, built, installed and run.</p><div class="scroll"><table><thead><tr><th>PR</th><th>Result</th><th>What happened</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  return `<section><h2>Open pull requests</h2><p>Each one merged into development, built, installed and run.</p>${togetherNote(together)}<div class="scroll"><table><thead><tr><th>PR</th><th>Result</th><th>What happened</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
 }
 
 const style = `
@@ -149,6 +157,10 @@ export function writeReport(): string {
   const files = readdirSync(folder);
   const development = read<GateReport>("gate-development.json");
   const pulls = files.filter((file) => /^gate-\d+\.json$/.test(file)).map((file) => read<GateReport>(file));
+  const together = files
+    .filter((file) => /^gate-\d+(-\d+)+\.json$/.test(file))
+    .map((file) => read<GateReport>(file))
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
   const bugs = existsSync(join(folder, "bugs.json")) ? read<BugReport>("bugs.json") : null;
   const first = JSON.parse(readFileSync(join(root, "gate/first-pass.json"), "utf8")) as FirstPass;
   const checks = development.stages.flatMap((stage) => stage.checks).length;
@@ -162,7 +174,7 @@ export function writeReport(): string {
 <p class="quiet">Development at ${text(development.sha)}, checked ${text(day)}. ${checks.toLocaleString("en-US")} checks in ${Math.round(development.ms / 1000)} seconds, offline, at no cost.</p>
 ${bugs ? bugSection(bugs, first) : ""}
 <section><h2>What runs before a merge</h2>${gateSection(development)}</section>
-${queueSection(pulls)}
+${queueSection(pulls, together)}
 </main></body></html>
 `;
   const file = join(folder, "report.html");

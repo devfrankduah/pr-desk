@@ -11,6 +11,7 @@ const usage = `Proves a build of llm-exe is safe to merge.
   npm run gate                       check development
   npm run gate -- 1062               check PR 1062 merged into development
   npm run gate -- 1062 1061 1060     check several, one after another
+  npm run gate -- 1060+1061+1062     check them merged together, in that order
   npm run gate -- v3.0.7             check a tag, branch or commit
   npm run gate -- accept             accept development's public API as the new baseline
 

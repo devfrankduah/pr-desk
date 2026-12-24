@@ -1,4 +1,5 @@
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { cacheDir, canSandbox, mustRun, root, run } from "./process.ts";
@@ -61,30 +62,36 @@ async function headOf(ref: string): Promise<string> {
 }
 
 /**
- * `1062` or `pr:1062` is a pull request merged into development, because the
- * merged result is what ships. Anything else is a branch, tag or commit.
+ * `1062` is a pull request merged into development, because the merged result
+ * is what ships. `1060+1062` merges both, in that order. Anything else is a
+ * branch, tag or commit.
  */
 export async function buildCandidate(ref: string): Promise<Candidate> {
-  const pullNumber = /^(?:pr:|#)?(\d{1,6})$/.exec(ref)?.[1];
   const base = await headOf("refs/heads/development");
-  if (!pullNumber) {
+  if (!/^\d{1,6}(\+\d{1,6})*$/.test(ref)) {
     const sha = await headOf(ref);
-    return prepare({ ref, label: ref, fork: false, base: sha, merge: null });
+    return prepare({ ref, label: ref, fork: false, base: sha, merges: [] });
   }
-  const head = await headOf(`refs/pull/${pullNumber}/head`);
-  const branches = await git([
-    "for-each-ref",
-    "--format=%(refname)",
-    `--points-at=${head}`,
-    "refs/heads/",
-  ]);
+  const pulls = await Promise.all(
+    ref.split("+").map(async (number) => {
+      const head = await headOf(`refs/pull/${number}/head`);
+      const branches = await git([
+        "for-each-ref",
+        "--format=%(refname)",
+        `--points-at=${head}`,
+        "refs/heads/",
+      ]);
+      // A head that no branch in the repository points at came from a fork.
+      return { number, head, fork: branches.trim() === "" };
+    }),
+  );
+  const names = pulls.map(({ number }) => `#${number}`);
   return prepare({
-    ref: pullNumber,
-    label: `PR #${pullNumber} merged into development`,
-    // A head that no branch in the repository points at came from a fork.
-    fork: branches.trim() === "",
+    ref,
+    label: `PR ${names.join(", ")} merged into development`,
+    fork: pulls.some(({ fork }) => fork),
     base,
-    merge: head,
+    merges: pulls,
   });
 }
 
@@ -93,16 +100,17 @@ async function prepare(plan: {
   label: string;
   fork: boolean;
   base: string;
-  merge: string | null;
+  merges: { number: string; head: string }[];
 }): Promise<Candidate> {
   if (plan.fork && !canSandbox) {
     throw new Error(
       `${plan.label} comes from a fork, and this machine can't sandbox it. Refusing to run it.`,
     );
   }
-  const sha = plan.merge
-    ? `${plan.base.slice(0, 9)}+${plan.merge.slice(0, 9)}`
-    : plan.base.slice(0, 9);
+  const heads = plan.merges.map(({ head }) => head);
+  const merged =
+    heads.length > 1 ? createHash("sha256").update(heads.join()).digest("hex") : (heads[0] ?? "");
+  const sha = [plan.base, merged].filter(Boolean).map((id) => id.slice(0, 9)).join("+");
   const home = join(cacheDir, "candidates", sha);
   const candidate: Candidate = {
     ref: plan.ref,
@@ -119,16 +127,12 @@ async function prepare(plan: {
   await mkdir(home, { recursive: true });
   await git(["worktree", "prune"]);
   await git(["worktree", "add", "-q", "--detach", candidate.source, plan.base]);
-  if (plan.merge) {
-    const merged = await run(
-      "git",
-      [...identity, "merge", "-q", "--no-edit", plan.merge],
-      { cwd: candidate.source },
-    );
-    if (!merged.ok) {
-      throw new MergeConflict(
-        `${plan.label} has conflicts:\n${merged.output.trim()}`,
-      );
+  for (const { number, head } of plan.merges) {
+    const result = await run("git", [...identity, "merge", "-q", "--no-edit", head], {
+      cwd: candidate.source,
+    });
+    if (!result.ok) {
+      throw new MergeConflict(`#${number} has conflicts:\n${result.output.trim()}`);
     }
   }
   // Install scripts stay off: this step has network access.

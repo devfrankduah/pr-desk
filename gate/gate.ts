@@ -74,10 +74,8 @@ export async function runGate(
       report(stage("package", "Package", () => packageStage(built, app))),
       report(stage("types", "Types", () => typesStage(app))),
       report(stage("surface", "Public API", () => surfaceStage(built, app))),
-      ownTests
-        ? report(stage("own", "llm-exe's own tests", () => ownTestsStage(built)))
-        : Promise.resolve(),
     ]);
+    if (ownTests) await report(stage("own", "llm-exe's own tests", () => ownTestsStage(built)));
     await useMappedBuild(built, app);
     const coverageDir = join(app, "v8");
     await rm(coverageDir, { recursive: true, force: true });
