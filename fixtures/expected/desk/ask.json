@@ -1,0 +1,80 @@
+{
+  "answer": {
+    "text": "#1046 also changes files touched by #1062: `src/parser/parsers/NumberParser.ts` and `src/parser/parsers/NumberParser.test.ts`. It’s a draft with changes requested (CI: 6 passed, 0 failed), so merging #1062 may overlap with #1046’s parser and test changes.",
+    "sources": [
+      1046,
+      1062
+    ],
+    "lookups": [
+      {
+        "tool": "get_pull_request",
+        "asked": "{\"number\":1062}",
+        "found": "#1062 fix(parser): stop number parser truncating numbers with an attached unit | review: APPROVED | CI: 6 passed, 0 failed\nFiles: docs/parser/included-parsers.md, src/parser/parsers/NumberParser.test.ts, src/parser/parsers/NumberParser.ts\nDescription: ## Description\n\nThe number parser returned part of a number when a unit or a second dot was attached to it: `\"2.5GB\"` gave `2`, `\"3.5k\"` gave `3`, `\"1,234k\"` gave `1`, `\"$2.5M\"` gave `2`, `\"4.0.1\"` gave `4` and `\"192.168.1.1\"` gave `192.168`. The token regex ends in `(?![\\w])`. When that check fails, the engine backtracks to a shorter prefix that ends just before a `.` or a `,`, and that prefix passes.\n\nThe regex now captures the cut-off `.<digit>` or `,<3 digits>` in a lookahead group. If the o",
+        "ok": true
+      },
+      {
+        "tool": "find_overlaps",
+        "asked": "{\"number\":1062}",
+        "found": "#1046 fix: number parser no longer truncates unit-suffixed decimals | review: CHANGES_REQUESTED | draft | CI: 6 passed, 0 failed | shares: src/parser/parsers/NumberParser.test.ts, src/parser/parsers/NumberParser.ts",
+        "ok": true
+      }
+    ],
+    "complete": true
+  },
+  "summary": "The maintainer asked what might break if #1062 is merged and whether other changes affect the same files. #1046 also modifies the number parser and its tests, so merging #1062 may overlap with its work.",
+  "billed": {
+    "totals": {
+      "calls": 4,
+      "inputTokens": 1789,
+      "outputTokens": 158,
+      "cachedTokens": 0,
+      "usd": 0.0002579
+    },
+    "steps": [
+      {
+        "step": "ask",
+        "traceId": "run-1/ask",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 355,
+        "outputTokens": 19,
+        "usd": 0.000045,
+        "listenerErrors": []
+      },
+      {
+        "step": "ask",
+        "traceId": "run-1/ask",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 607,
+        "outputTokens": 19,
+        "usd": 0.0000702,
+        "listenerErrors": []
+      },
+      {
+        "step": "ask",
+        "traceId": "run-1/ask",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 694,
+        "outputTokens": 72,
+        "usd": 0.0001054,
+        "listenerErrors": []
+      },
+      {
+        "step": "recap",
+        "traceId": "run-1/recap",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 133,
+        "outputTokens": 48,
+        "usd": 0.0000373,
+        "listenerErrors": []
+      }
+    ]
+  }
+}

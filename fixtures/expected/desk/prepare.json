@@ -1,0 +1,100 @@
+{
+  "preparation": {
+    "checkByHand": [
+      "Verify `^o[1-9]\\d*(-|$)` is case-insensitive in implementation, as the tests expect `O3-Mini` to match.",
+      "Confirm the pattern does not classify unrelated model names beginning with `o` as OpenAI.",
+      "Check that `o3`, `o3-pro`, and `o4-mini` resolve to the intended OpenAI provider, not just pass the identification helper.",
+      "Review compatibility with existing handling of `o1` variants and `o3-mini`."
+    ],
+    "facts": [
+      {
+        "key": "src/utils/modules/guessProviderFromModel.test.ts",
+        "value": "Added OpenAI recognition cases for o3, o3-pro, o4-mini, and O3-Mini; added negative cases for o3mini, o1js, and o."
+      },
+      {
+        "key": "src/utils/modules/guessProviderFromModel.ts",
+        "value": "Changed the OpenAI o-series model check to use the pattern `^o[1-9]\\d*(-|$)`."
+      }
+    ],
+    "release": {
+      "semver": "patch",
+      "needsDocs": "no",
+      "releaseNote": "Recognize o3, o3-pro, and o4-mini as OpenAI models when inferring providers."
+    },
+    "readFirst": [
+      "src/utils/modules/guessProviderFromModel.ts",
+      "src/utils/modules/guessProviderFromModel.test.ts"
+    ],
+    "repro": {
+      "language": "ts",
+      "code": "import { guessProviderFromModel } from \"llm-exe\";\n\ntry {\n  const provider = guessProviderFromModel({ model: \"o4-mini\" });\n  console.log(provider === \"openai\");\n} catch {\n  console.log(false);\n}\n",
+      "from": "model"
+    }
+  },
+  "billed": {
+    "totals": {
+      "calls": 5,
+      "inputTokens": 3713,
+      "outputTokens": 315,
+      "cachedTokens": 0,
+      "usd": 0.0005288000000000001
+    },
+    "steps": [
+      {
+        "step": "facts",
+        "traceId": "run-1/1038",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 751,
+        "outputTokens": 88,
+        "usd": 0.00011910000000000001,
+        "listenerErrors": []
+      },
+      {
+        "step": "read-first",
+        "traceId": "run-1/1038",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 733,
+        "outputTokens": 23,
+        "usd": 0.0000848,
+        "listenerErrors": []
+      },
+      {
+        "step": "release-note",
+        "traceId": "run-1/1038",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 746,
+        "outputTokens": 38,
+        "usd": 0.00009360000000000001,
+        "listenerErrors": []
+      },
+      {
+        "step": "repro",
+        "traceId": "run-1/1038",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 746,
+        "outputTokens": 58,
+        "usd": 0.00010360000000000001,
+        "listenerErrors": []
+      },
+      {
+        "step": "tests",
+        "traceId": "run-1/1038",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 737,
+        "outputTokens": 108,
+        "usd": 0.00012770000000000001,
+        "listenerErrors": []
+      }
+    ]
+  }
+}

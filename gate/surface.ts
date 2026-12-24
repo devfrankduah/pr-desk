@@ -38,6 +38,13 @@ export async function readSurface(candidate: Candidate, app: string): Promise<Su
   const surface = JSON.parse(output.trim().split("\n").at(-1) ?? "{}") as Surface;
 
   const types = await readFile(join(app, "node_modules/llm-exe/dist/index.d.ts"), "utf8");
+  // They exist when the code runs, but consumers can't call them.
+  const hidden = new Set(
+    [...types.matchAll(/^\s+(?:private|protected) (\w+)/gm)].map((match) => match[1]),
+  );
+  for (const [kind, names] of Object.entries(surface)) {
+    if (kind.endsWith("Methods")) surface[kind] = names.filter((name) => !hidden.has(name));
+  }
   const exported = [...types.matchAll(/export \{([^}]*)\}/g)]
     .flatMap((match) => (match[1] ?? "").split(","))
     .map((entry) => entry.trim())

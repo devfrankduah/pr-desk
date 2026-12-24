@@ -238,19 +238,14 @@
     "format",
     "formatAsync",
     "getReplacements",
-    "getTemplateContents",
-    "preflightValidate",
     "registerHelpers",
     "registerPartial",
     "runPromptFilter",
     "validate"
   ],
   "executorMethods": [
-    "assertInputIsDefined",
     "clearHooks",
-    "collectHookErrors",
     "execute",
-    "getExecutionMetadata",
     "getHandlerInput",
     "getHandlerOutput",
     "getHookCount",
@@ -263,7 +258,6 @@
     "removeHook",
     "runHook",
     "setHooks",
-    "snapshotContext",
     "withTraceId"
   ],
   "types": [

@@ -1,0 +1,91 @@
+{
+  "before": {
+    "repo": "llm-exe/llm-exe",
+    "takenAt": "2026-12-23",
+    "hasReport": false,
+    "pulls": [
+      {
+        "number": 1062,
+        "title": "fix(parser): stop number parser truncating numbers with an attached unit",
+        "author": "jonas-sample",
+        "draft": false,
+        "fork": false,
+        "files": [
+          {
+            "path": "docs/parser/included-parsers.md",
+            "additions": 1,
+            "deletions": 0
+          },
+          {
+            "path": "src/parser/parsers/NumberParser.test.ts",
+            "additions": 106,
+            "deletions": 0
+          },
+          {
+            "path": "src/parser/parsers/NumberParser.ts",
+            "additions": 17,
+            "deletions": 7
+          }
+        ],
+        "additions": 124,
+        "deletions": 7,
+        "gate": null,
+        "place": "ready",
+        "reasons": [
+          "approved",
+          "CI passed"
+        ],
+        "savedReview": null
+      },
+      {
+        "number": 1038,
+        "title": "fix: recognise o3, o3-pro and o4-mini as OpenAI models in guessProviderFromModel",
+        "author": "mariana-sample",
+        "draft": false,
+        "fork": true,
+        "files": [
+          {
+            "path": "src/utils/modules/guessProviderFromModel.test.ts",
+            "additions": 11,
+            "deletions": 1
+          },
+          {
+            "path": "src/utils/modules/guessProviderFromModel.ts",
+            "additions": 3,
+            "deletions": 5
+          }
+        ],
+        "additions": 14,
+        "deletions": 6,
+        "gate": null,
+        "place": "hold",
+        "reasons": [
+          "needs a review",
+          "comes from a fork"
+        ],
+        "savedReview": null
+      }
+    ]
+  },
+  "review": {
+    "summary": "Broadens OpenAI model detection to recognize o-series names such as o3, o3-pro, and o4-mini.",
+    "risk": 2,
+    "breaking": false,
+    "reasons": [
+      "Previously unsupported model names will now resolve to OpenAI instead of raising an unsupported-model error.",
+      "The boundary pattern rejects malformed names like o3mini; case-insensitive matching is also covered by tests."
+    ],
+    "toTest": [
+      "Verify the o-series regex is case-insensitive and accepts intended names like `o3-pro` and `o4-mini`.",
+      "Check it does not misclassify unrelated models that begin with `o` or an o-series prefix.",
+      "Confirm provider guessing for the newly supported names returns OpenAI, not just that the helper returns `true`.",
+      "Ensure existing OpenAI model detection and unknown-model behavior remain unchanged."
+    ]
+  },
+  "reply": {
+    "answer": "#1062 changes the number parser, fixing truncation of numbers with an attached unit.",
+    "steps": [
+      "list pull requests"
+    ]
+  }
+}

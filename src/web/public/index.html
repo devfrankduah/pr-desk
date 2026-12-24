@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PR desk</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>PR desk</h1>
+  <p id="status" role="status">Loading the queue</p>
+  <a id="report" href="/report" hidden>Gate report</a>
+</header>
+<main>
+  <nav aria-label="Pull requests in merge order">
+    <h2>Merge in this order</h2>
+    <ol id="ready"></ol>
+    <h2>Hold</h2>
+    <ul id="hold"></ul>
+  </nav>
+  <article id="detail" tabindex="-1" aria-live="polite">
+    <p class="quiet">Pick a pull request to see what it changes.</p>
+  </article>
+</main>
+<form id="ask">
+  <label for="question">Ask about the queue</label>
+  <div>
+    <input id="question" name="question" maxlength="500" autocomplete="off" placeholder="What breaks if I merge #1062?" required>
+    <button>Ask</button>
+  </div>
+  <div id="answer" aria-live="polite"></div>
+</form>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

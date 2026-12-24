@@ -8,13 +8,14 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "desk": "node src/cli.ts",
+    "desk": "node --import ./src/keys.ts src/cli.ts",
     "gate": "node gate/cli.ts",
     "bugs": "node gate/bugs.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --import ./testing/setup.ts --test --test-concurrency=4 'scenarios/**/*.test.ts'",
     "record": "node testing/record.ts",
-    "report": "node gate/report.ts"
+    "report": "node gate/report.ts",
+    "web": "node --import ./src/keys.ts src/web/server.ts"
   },
   "dependencies": {
     "llm-exe": "file:.cache/candidates/current/llm-exe.tgz"

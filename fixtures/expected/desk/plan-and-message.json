@@ -1,0 +1,111 @@
+{
+  "steps": [
+    {
+      "position": 1,
+      "number": 1062,
+      "title": "fix(parser): stop number parser truncating numbers with an attached unit",
+      "verdict": "merge",
+      "reasons": [
+        "approved",
+        "CI passed"
+      ],
+      "rebaseAfter": []
+    },
+    {
+      "position": 2,
+      "number": 1037,
+      "title": "fix: helpJsonMarkup cuts from the trimmed input so whitespace around code fences no longer mangles the JSON",
+      "verdict": "review",
+      "reasons": [
+        "needs a review",
+        "comes from a fork"
+      ],
+      "rebaseAfter": []
+    },
+    {
+      "position": 3,
+      "number": 1036,
+      "title": "fix(utils): keep non-Latin letters in camelCase keys",
+      "verdict": "review",
+      "reasons": [
+        "needs a review",
+        "comes from a fork"
+      ],
+      "rebaseAfter": []
+    },
+    {
+      "position": 4,
+      "number": 1038,
+      "title": "fix: recognise o3, o3-pro and o4-mini as OpenAI models in guessProviderFromModel",
+      "verdict": "review",
+      "reasons": [
+        "needs a review",
+        "comes from a fork"
+      ],
+      "rebaseAfter": []
+    },
+    {
+      "position": 5,
+      "number": 1046,
+      "title": "fix: number parser no longer truncates unit-suffixed decimals",
+      "verdict": "hold",
+      "reasons": [
+        "still a draft",
+        "changes requested",
+        "same job as #1062"
+      ],
+      "rebaseAfter": [
+        1062
+      ]
+    }
+  ],
+  "explanation": "#1062 goes first because it fixes a parser bug and is approved with CI passing. The next three address separate fixes but still need review, and each comes from a fork. #1046 is held because it remains a draft with changes requested and duplicates #1062’s job.",
+  "message": {
+    "text": "Hi Maya, here’s a quick update on the pull request queue: 5 are open.\n\nReady to merge:\n#1062 fix(parser): stop number parser truncating numbers with an attached unit\n\nWaiting on something:\n#1037 fix: helpJsonMarkup cuts from the trimmed input so whitespace around code fences no longer mangles the JSON (needs a review, comes from a fork)\n#1036 fix(utils): keep non-Latin letters in camelCase keys (needs a review, comes from a fork)\n#1038 fix: recognise o3, o3-pro and o4-mini as OpenAI models in guessProviderFromModel (needs a review, comes from a fork)\n#1046 fix: number parser no longer truncates unit-suffixed decimals (still a draft, changes requested, same job as #1062)",
+    "wording": "model"
+  },
+  "billed": {
+    "totals": {
+      "calls": 2,
+      "inputTokens": 401,
+      "outputTokens": 97,
+      "cachedTokens": 0,
+      "usd": 0.0000886
+    },
+    "steps": [
+      {
+        "step": "draft-message",
+        "traceId": "run-1/message",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 149,
+        "outputTokens": 37,
+        "usd": 0.0000334,
+        "listenerErrors": []
+      },
+      {
+        "step": "explain-plan",
+        "traceId": "run-1/plan",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 252,
+        "outputTokens": 60,
+        "usd": 0.0000552,
+        "listenerErrors": []
+      },
+      {
+        "step": "orderQueue",
+        "traceId": "run-1/plan",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "usd": 0,
+        "listenerErrors": []
+      }
+    ]
+  }
+}

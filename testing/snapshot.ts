@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { wireMode } from "./wire.ts";
+import { recordingFailed, wireMode } from "./wire.ts";
 
 const snapshotDir = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -18,6 +18,7 @@ export function matchesSnapshot(name: string, value: unknown): void {
   const file = join(snapshotDir, `${name}.json`);
   const plain: unknown = JSON.parse(JSON.stringify(value));
   if (wireMode === "record") {
+    if (recordingFailed()) return;
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, `${JSON.stringify(plain, null, 2)}\n`);
     return;

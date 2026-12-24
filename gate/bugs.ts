@@ -20,7 +20,7 @@ type Catch = { by: "types" | "app" | "contract"; check: string; detail: string }
 type BugResult = Fix & { outcome: Outcome; catches: Catch[] };
 
 const mirror = join(cacheDir, "llm-exe.git");
-const workers = 3;
+const workers = 2;
 
 async function listFixes(): Promise<Fix[]> {
   const query = await mustRun(

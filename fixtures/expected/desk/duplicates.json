@@ -1,0 +1,49 @@
+{
+  "duplicates": [
+    {
+      "left": 1062,
+      "right": 1046,
+      "similarity": 0.777,
+      "shared": [
+        "src/parser/parsers/NumberParser.test.ts",
+        "src/parser/parsers/NumberParser.ts"
+      ],
+      "keep": 1046,
+      "why": "Both fix numeric-token backtracking that truncates numbers before attached units or extra decimal components, and #1046 describes a more complete atomic-match solution."
+    }
+  ],
+  "checked": [
+    {
+      "left": 1062,
+      "right": 1046,
+      "similarity": 0.777,
+      "shared": [
+        "src/parser/parsers/NumberParser.test.ts",
+        "src/parser/parsers/NumberParser.ts"
+      ]
+    }
+  ],
+  "skipped": 0,
+  "billed": {
+    "totals": {
+      "calls": 2,
+      "inputTokens": 1548,
+      "outputTokens": 50,
+      "cachedTokens": 0,
+      "usd": 0.00010212
+    },
+    "steps": [
+      {
+        "step": "confirm-duplicate",
+        "traceId": "run-1/1062-1046",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 577,
+        "outputTokens": 50,
+        "usd": 0.0000827,
+        "listenerErrors": []
+      }
+    ]
+  }
+}

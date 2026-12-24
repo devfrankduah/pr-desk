@@ -1,0 +1,107 @@
+{
+  "result": {
+    "votes": [
+      {
+        "provider": "openai",
+        "model": "gpt-6-luna",
+        "verdict": "hold",
+        "reason": "The shown diff is truncated before the implementation change, so the claimed regex behavior cannot be verified."
+      },
+      {
+        "provider": "anthropic",
+        "model": "claude-haiku-5-5",
+        "verdict": "hold",
+        "reason": "The diff is truncated mid-change in guessProviderFromModel.ts so the actual implementation cannot be verified, and the test asserts case-insensitive matching ('O3-Mini') that the visible code does not clearly guarantee, so it needs the full source and a passing review before merging."
+      },
+      {
+        "provider": "google",
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "merge",
+        "reason": "The regex safely updates OpenAI model recognition to support newer o-series models like o3 and o4-mini while including good test coverage."
+      },
+      {
+        "provider": "xai",
+        "model": "grok-4.3",
+        "verdict": "merge",
+        "reason": "Fixes incomplete o-series detection with safe regex + tests; no breakage risk for existing users."
+      },
+      {
+        "provider": "deepseek",
+        "model": "deepseek-flash",
+        "verdict": "hold",
+        "reason": "The hunk that updates isModelKnownOpenAi is missing from the diff, and isModelKnownOpenAi({model:\"O3-Mini\"}) expects true despite the library's case-sensitive matching elsewhere, so the change as shown would fail its own test."
+      }
+    ],
+    "absent": [],
+    "outcome": {
+      "verdict": "hold",
+      "agreement": 0.6
+    }
+  },
+  "billed": {
+    "totals": {
+      "calls": 5,
+      "inputTokens": 4607,
+      "outputTokens": 297,
+      "cachedTokens": 1536,
+      "usd": 0.0022975
+    },
+    "steps": [
+      {
+        "step": "panel-anthropic",
+        "traceId": "run-1/1038",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 1164,
+        "outputTokens": 115,
+        "usd": 0.0001739,
+        "listenerErrors": []
+      },
+      {
+        "step": "panel-deepseek",
+        "traceId": "run-1/1038",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 786,
+        "outputTokens": 63,
+        "usd": 0.0003114,
+        "listenerErrors": []
+      },
+      {
+        "step": "panel-google",
+        "traceId": "run-1/1038",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 858,
+        "outputTokens": 51,
+        "usd": 0.0003849,
+        "listenerErrors": []
+      },
+      {
+        "step": "panel-openai",
+        "traceId": "run-1/1038",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 803,
+        "outputTokens": 34,
+        "usd": 0.00009730000000000001,
+        "listenerErrors": []
+      },
+      {
+        "step": "panel-xai",
+        "traceId": "run-1/1038",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 996,
+        "outputTokens": 34,
+        "usd": 0.00133,
+        "listenerErrors": []
+      }
+    ]
+  }
+}

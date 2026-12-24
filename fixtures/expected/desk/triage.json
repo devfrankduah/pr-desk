@@ -1,0 +1,191 @@
+{
+  "reviews": [
+    {
+      "number": 1038,
+      "updatedAt": "2026-12-22T01:40:57Z",
+      "summary": "Expands OpenAI model detection to recognize additional o-series names, including o3, o3-pro, and o4-mini.",
+      "area": "llm",
+      "behaviorChange": true,
+      "reasons": [
+        "Previously unsupported o-series model names will now infer the OpenAI provider.",
+        "The anchored pattern avoids false positives such as o3mini and o1js.",
+        "Case-insensitive coverage is tested with O3-Mini."
+      ],
+      "breaking": false,
+      "risk": 2,
+      "kind": "bugfix"
+    },
+    {
+      "number": 1036,
+      "updatedAt": "2026-12-22T01:41:04Z",
+      "summary": "Updates camelCase key normalization to retain non-ASCII letters, preventing non-Latin ListToJsonParser keys from being dropped.",
+      "area": "parser",
+      "behaviorChange": true,
+      "reasons": [
+        "Changes published camelCase output for keys containing non-ASCII characters.",
+        "ListToJsonParser uses this normalization by default, so multilingual keys remain usable.",
+        "Added tests cover non-Latin scripts and accented Latin characters."
+      ],
+      "breaking": false,
+      "risk": 3,
+      "kind": "bugfix"
+    },
+    {
+      "number": 1062,
+      "updatedAt": "2026-12-22T01:40:44Z",
+      "summary": "Updates the number parser so numbers followed immediately by units or additional decimal-like segments are rejected instead of being partially parsed.",
+      "area": "parser",
+      "behaviorChange": true,
+      "reasons": [
+        "Prevents incorrect values from inputs such as \"2.5GB\" and \"192.168.1.1\".",
+        "Adds regression tests and documents the intended rejection behavior."
+      ],
+      "breaking": false,
+      "risk": 3,
+      "kind": "bugfix"
+    }
+  ],
+  "billed": {
+    "totals": {
+      "calls": 12,
+      "inputTokens": 9843,
+      "outputTokens": 301,
+      "cachedTokens": 0,
+      "usd": 0.0011348000000000003
+    },
+    "steps": [
+      {
+        "step": "assessment",
+        "traceId": "run-1/1036",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 1080,
+        "outputTokens": 89,
+        "usd": 0.0001525,
+        "listenerErrors": []
+      },
+      {
+        "step": "breaking",
+        "traceId": "run-1/1036",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 742,
+        "outputTokens": 4,
+        "usd": 0.00007620000000000001,
+        "listenerErrors": []
+      },
+      {
+        "step": "kind",
+        "traceId": "run-1/1036",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 747,
+        "outputTokens": 5,
+        "usd": 0.0000772,
+        "listenerErrors": []
+      },
+      {
+        "step": "risk",
+        "traceId": "run-1/1036",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 748,
+        "outputTokens": 4,
+        "usd": 0.0000768,
+        "listenerErrors": []
+      },
+      {
+        "step": "assessment",
+        "traceId": "run-1/1038",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 1074,
+        "outputTokens": 92,
+        "usd": 0.00015340000000000002,
+        "listenerErrors": []
+      },
+      {
+        "step": "breaking",
+        "traceId": "run-1/1038",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 736,
+        "outputTokens": 4,
+        "usd": 0.00007560000000000001,
+        "listenerErrors": []
+      },
+      {
+        "step": "kind",
+        "traceId": "run-1/1038",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 741,
+        "outputTokens": 5,
+        "usd": 0.0000766,
+        "listenerErrors": []
+      },
+      {
+        "step": "risk",
+        "traceId": "run-1/1038",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 742,
+        "outputTokens": 4,
+        "usd": 0.00007620000000000001,
+        "listenerErrors": []
+      },
+      {
+        "step": "assessment",
+        "traceId": "run-1/1062",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 1059,
+        "outputTokens": 81,
+        "usd": 0.0001464,
+        "listenerErrors": []
+      },
+      {
+        "step": "breaking",
+        "traceId": "run-1/1062",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 721,
+        "outputTokens": 4,
+        "usd": 0.00007410000000000001,
+        "listenerErrors": []
+      },
+      {
+        "step": "kind",
+        "traceId": "run-1/1062",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 726,
+        "outputTokens": 5,
+        "usd": 0.00007510000000000001,
+        "listenerErrors": []
+      },
+      {
+        "step": "risk",
+        "traceId": "run-1/1062",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 727,
+        "outputTokens": 4,
+        "usd": 0.0000747,
+        "listenerErrors": []
+      }
+    ]
+  }
+}

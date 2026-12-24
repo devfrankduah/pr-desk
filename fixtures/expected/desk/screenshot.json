@@ -1,0 +1,29 @@
+{
+  "seen": {
+    "shows": "A test results panel showing failed tests.",
+    "text": "Tests failed\n3 failed, 41 passed\ncamelCase.test.ts",
+    "looksBroken": true
+  },
+  "billed": {
+    "totals": {
+      "calls": 1,
+      "inputTokens": 219,
+      "outputTokens": 39,
+      "cachedTokens": 0,
+      "usd": 0.000041400000000000003
+    },
+    "steps": [
+      {
+        "step": "screenshot",
+        "traceId": "run-1/1036",
+        "outcome": "ok",
+        "errorCode": null,
+        "retries": 0,
+        "inputTokens": 219,
+        "outputTokens": 39,
+        "usd": 0.000041400000000000003,
+        "listenerErrors": []
+      }
+    ]
+  }
+}

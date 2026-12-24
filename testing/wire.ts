@@ -53,6 +53,10 @@ const realFetch = globalThis.fetch;
 /** Recording costs money, so a loop that won't stop is cut off here. */
 const recordLimit = Number(process.env.DESK_RECORD_LIMIT ?? 20);
 let recordedCalls = 0;
+let failedCalls = 0;
+
+/** True once a provider refused a call, so no snapshot is saved from it. */
+export const recordingFailed = (): boolean => failedCalls > 0;
 const secretEnvNames = Object.keys(process.env).filter((name) =>
   /(_API_KEY|_TOKEN|SECRET|ACCESS_KEY_ID)$/.test(name),
 );
@@ -150,9 +154,14 @@ export function cassette(name: string): Wire {
 function recordTo(file: string): Wire {
   const exchanges: Exchange[] = [];
   const calls: WireCall[] = [];
+  const failed: string[] = [];
   const restore = install(async (input, init) => {
     const request = await toCall(input, init);
     calls.push(request);
+    // A local model can take more memory than the whole machine has.
+    if (new URL(request.url).hostname === "localhost") {
+      throw new Error("Script local model replies instead of recording them");
+    }
     if (++recordedCalls > recordLimit) {
       throw new Error(`Stopped recording after ${recordLimit} calls`);
     }
@@ -165,6 +174,10 @@ function recordTo(file: string): Wire {
       const value = response.headers.get(header);
       if (value) headers[header] = value;
     }
+    if (!response.ok) {
+      failedCalls += 1;
+      failed.push(`${response.status} from ${request.url}: ${text.slice(0, 300)}`);
+    }
     exchanges.push({
       request,
       reply: { status: response.status, headers, body: parseBody(text) },
@@ -173,9 +186,14 @@ function recordTo(file: string): Wire {
   });
   return {
     calls,
-    assertClean() {},
+    assertClean() {
+      // The app recovers from provider errors, so a scenario can pass on a
+      // recording of nothing but failures.
+      if (failed.length > 0) throw new Error(`Not recorded:\n${failed.join("\n")}`);
+    },
     restore() {
       restore();
+      if (failed.length > 0) return;
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, `${JSON.stringify(exchanges, null, 2)}\n`);
     },
