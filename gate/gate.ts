@@ -28,7 +28,7 @@ export type GateReport = {
 };
 
 /** Lines of llm-exe that must run. Raise it as coverage grows, never lower it. */
-const coverageFloor = 80;
+const coverageFloor = 92;
 
 export async function runGate(
   ref: string,

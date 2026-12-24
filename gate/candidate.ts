@@ -1,4 +1,4 @@
-import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { cacheDir, canSandbox, mustRun, root, run } from "./process.ts";
@@ -37,6 +37,17 @@ export async function fetchMirror(): Promise<void> {
     return;
   }
   await git(["fetch", "-q", "--prune", "origin"]);
+}
+
+/** Each build takes about 200 MB. Those older than a day are dropped. */
+export async function dropOldBuilds(): Promise<void> {
+  const folder = join(cacheDir, "candidates");
+  if (!existsSync(folder)) return;
+  const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+  for (const name of await readdir(folder)) {
+    const { mtimeMs } = await stat(join(folder, name));
+    if (mtimeMs < dayAgo) await rm(join(folder, name), { recursive: true, force: true });
+  }
 }
 
 async function headOf(ref: string): Promise<string> {

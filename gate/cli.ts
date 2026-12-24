@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { buildCandidate, fetchMirror, installApp } from "./candidate.ts";
+import { buildCandidate, dropOldBuilds, fetchMirror, installApp } from "./candidate.ts";
 import { runGate } from "./gate.ts";
 import { root } from "./process.ts";
 import type { StageResult } from "./stages.ts";
@@ -57,6 +57,7 @@ if (values.help) {
   await acceptSurface(surface, join(root, "gate/surface.json"));
   console.log(`Accepted ${Object.values(surface).flat().length} public names from ${candidate.sha}`);
 } else {
+  await dropOldBuilds();
   let blocked = 0;
   for (const ref of positionals.length > 0 ? positionals : ["development"]) {
     console.log(`\n${color(1, `llm-exe ${ref}`)}`);
