@@ -65,6 +65,7 @@ test("sends Anthropic the picture as a base64 source", () =>
       assert.deepEqual(calls[0]?.body, {
         model: "claude-haiku-5-5",
         max_tokens: 300,
+        thinking: { type: "disabled" },
         system,
         messages: [
           {
