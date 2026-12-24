@@ -67,7 +67,9 @@ type Trigger = {
   todo?: string;
 };
 
-const triggers: { [Code in ErrorCodes]: Trigger | string } = {
+// A new code is allowed to be missing: the gate warns about it as a new name.
+// One of these disappearing is an error.
+const triggers: Partial<Record<ErrorCodes, Trigger | string>> = {
   "configuration.missing_provider": {
     // @ts-expect-error a provider is required
     run: () => useLlm(undefined),
