@@ -31,7 +31,8 @@ article ul{padding-left:20px;margin:0}
 .mark{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:4px;margin-right:8px}
 .good{background:var(--good-bg);color:var(--good)}.bad{background:var(--bad-bg);color:var(--bad)}.known{background:var(--known-bg);color:var(--known)}
 .files{font:14px/1.7 ui-monospace,Menlo,monospace}
-.risk{display:flex;align-items:center;gap:12px}
+.risk{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.risk span{white-space:nowrap}
 .risk meter{width:180px;height:14px}
 form{border-top:1px solid var(--line);background:var(--panel);padding:16px 28px 20px}
 label{display:block;font-weight:600;margin-bottom:6px}
