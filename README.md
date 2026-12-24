@@ -68,6 +68,9 @@ was blind. `gate/first-pass.json` keeps it.
 
 ## When llm-exe changes
 
+- **To move the desk itself to a newer build:** run the gate, copy that build's
+  `llm-exe.tgz` from `.cache/candidates` over `vendor/llm-exe.tgz`, and run
+  `npm install ./vendor/llm-exe.tgz`.
 - **New public name:** the gate warns. Use it in a scenario, then run
   `npm run gate -- accept`.
 - **A request changed on purpose:** record that scenario again with

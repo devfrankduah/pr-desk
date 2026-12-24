@@ -18,7 +18,7 @@
     "web": "node --import ./src/keys.ts src/web/server.ts"
   },
   "dependencies": {
-    "llm-exe": "file:.cache/candidates/current/llm-exe.tgz"
+    "llm-exe": "file:vendor/llm-exe.tgz"
   },
   "devDependencies": {
     "@jridgewell/trace-mapping": "^0.3.31",
