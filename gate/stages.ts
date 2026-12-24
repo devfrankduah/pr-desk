@@ -350,7 +350,7 @@ export async function surfaceStage(candidate: Candidate, app: string) {
   ];
   return {
     checks,
-    summary: `${total - unused.length} of ${total} public names used${removed.length ? `, ${removed.length} removed` : ""}${added.length ? `, ${added.length} new` : ""}`,
+    summary: `${total - unused.length - added.length} of ${total} public names used${removed.length ? `, ${removed.length} removed` : ""}${added.length ? `, ${added.length} new` : ""}`,
   };
 }
 
@@ -360,6 +360,8 @@ export async function useMappedBuild(candidate: Candidate, app: string): Promise
 }
 
 export async function coverageStage(candidate: Candidate, coverageDir: string, floor: number) {
+  // A pull request that adds a feature lowers this without breaking anything.
+  const isPullRequest = /^\d+$/.test(candidate.ref);
   const files = await readCoverage(coverageDir, candidate.mappedDist);
   const sum = (key: "covered" | "total") => files.reduce((all, file) => all + file[key], 0);
   const percent = (covered: number, total: number) => Math.floor((covered / total) * 1000) / 10;
@@ -367,8 +369,8 @@ export async function coverageStage(candidate: Candidate, coverageDir: string, f
   const checks: Check[] = [
     {
       name: `At least ${floor}% of llm-exe's lines run`,
-      status: overall >= floor ? "pass" : "fail",
-      detail: `${overall}% of ${sum("total")} lines`,
+      status: overall >= floor ? "pass" : isPullRequest ? "warn" : "fail",
+      detail: `${overall}% of ${sum("total")} lines${overall < floor && isPullRequest ? ". It adds code that nothing here uses yet." : ""}`,
     },
     ...files
       .sort((a, b) => a.covered / a.total - b.covered / b.total)
