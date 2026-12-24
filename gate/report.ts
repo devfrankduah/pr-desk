@@ -8,6 +8,8 @@ type BugReport = {
   results: { number: number; title: string; mergedAt: string; outcome: string; catches: { by: string; check: string; detail: string }[] }[];
 };
 
+type FirstPass = { ranAt: string; caught: number[]; missed: number[] };
+
 const folder = join(root, "reports");
 const read = <T>(file: string): T => JSON.parse(readFileSync(join(folder, file), "utf8")) as T;
 
@@ -24,13 +26,22 @@ const layerNames: Record<string, string> = {
   contract: "Feature check",
 };
 
-function bugSection(bugs: BugReport): string {
+function bugSection(bugs: BugReport, first: FirstPass): string {
   const counted = bugs.results
     .filter(({ outcome }) => outcome === "caught" || outcome === "missed")
     .sort((a, b) => a.number - b.number);
   const { summary } = bugs;
+  const state = (number: number, outcome: string) =>
+    outcome === "missed" ? "missed" : first.missed.includes(number) ? "later" : "caught";
+  const said = { caught: "Caught on the first run", later: "Caught after a new check", missed: "Missed" };
   const cells = counted
-    .map(({ number, title, outcome }) => `<a class="cell ${outcome}" href="#bug-${number}" title="#${number} ${text(title)}"><span class="sr">${outcome} ${number}</span></a>`)
+    .map(({ number, title, outcome }) => {
+      const now = state(number, outcome);
+      return `<a class="cell ${now}" href="#bug-${number}" title="#${number} ${text(title)}. ${said[now]}"><span class="sr">#${number}: ${said[now]}</span></a>`;
+    })
+    .join("");
+  const key = (["caught", "later", "missed"] as const)
+    .map((now) => `<li><i class="cell ${now}"></i>${said[now]}: ${counted.filter(({ number, outcome }) => state(number, outcome) === now).length}</li>`)
     .join("");
   const rows = counted
     .map(({ number, title, outcome, catches }) => {
@@ -44,8 +55,10 @@ function bugSection(bugs: BugReport): string {
   return `<section>
 <h2>Old bugs, put back on purpose</h2>
 <p>Each square is a bug llm-exe shipped and later fixed. The fix was undone on today's code, then PR desk ran on that build. llm-exe's own tests were not used.</p>
-<p class="score"><b>${summary.caught}</b> of ${summary.testable} caught</p>
+<p class="score"><b>${first.caught.length}</b> of ${first.caught.length + first.missed.length} caught on the first run</p>
 <div class="grid">${cells}</div>
+<ul class="key">${key}</ul>
+<p>Checks were then added for the kinds of bug it missed, and the same run now catches ${summary.caught}. Only the first run was blind, so that is the number to judge it by.</p>
 <p class="quiet">${summary.caughtByApp} of them broke the app itself. Of ${summary.fixes} fixes merged since June, ${summary.overlaps} overlap with later work and ${summary.noBuild} did not build once undone, so they were not counted.</p>
 <details><summary>Every bug and what caught it</summary><div class="scroll"><table><thead><tr><th>Fix</th><th>Bug</th><th>Caught by</th></tr></thead><tbody>${rows}</tbody></table></div></details>
 </section>`;
@@ -96,7 +109,11 @@ a:focus-visible,summary:focus-visible{outline:3px solid var(--good);outline-offs
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:6px;margin-bottom:18px}
 .cell{aspect-ratio:1;border-radius:4px;display:block}
 .cell.caught{background:var(--good)}
+.cell.later{border:3px solid var(--good);background:var(--good-bg)}
 .cell.missed{border:3px solid var(--bad)}
+.key{list-style:none;padding:0;margin:0 0 18px;display:flex;flex-wrap:wrap;gap:8px 24px;font-size:15px}
+.key li{display:flex;align-items:center;gap:8px}
+.key .cell{width:18px;flex:none;border-width:2px}
 .cell:hover{filter:brightness(1.18)}
 .stages{list-style:none;margin:20px 0 0;padding:0;border-top:1px solid var(--line)}
 .stage{display:grid;grid-template-columns:78px 1fr auto;gap:16px;padding:16px 0;border-bottom:1px solid var(--line);align-items:start}
@@ -121,6 +138,7 @@ export function writeReport(): string {
   const development = read<GateReport>("gate-development.json");
   const pulls = files.filter((file) => /^gate-\d+\.json$/.test(file)).map((file) => read<GateReport>(file));
   const bugs = existsSync(join(folder, "bugs.json")) ? read<BugReport>("bugs.json") : null;
+  const first = JSON.parse(readFileSync(join(root, "gate/first-pass.json"), "utf8")) as FirstPass;
   const checks = development.stages.flatMap((stage) => stage.checks).length;
   const day = new Date(development.startedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
   const html = `<!doctype html>
@@ -130,7 +148,7 @@ export function writeReport(): string {
 <h1>${development.verdict === "safe" ? "llm-exe works from the outside" : "llm-exe is broken from the outside"}</h1>
 <p>PR desk is an app that triages the llm-exe pull request queue, and it is built on llm-exe. Before a merge, the candidate build is packed, installed and used here the way anyone else would use it.</p>
 <p class="quiet">Development at ${text(development.sha)}, checked ${text(day)}. ${checks.toLocaleString("en-US")} checks in ${Math.round(development.ms / 1000)} seconds, offline, at no cost.</p>
-${bugs ? bugSection(bugs) : ""}
+${bugs ? bugSection(bugs, first) : ""}
 <section><h2>What runs before a merge</h2>${gateSection(development)}</section>
 ${queueSection(pulls)}
 </main></body></html>

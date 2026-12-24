@@ -34,13 +34,13 @@ npm run report                # reports/report.html
 | Stage | What fails it |
 |---|---|
 | Build and install | Conflicts with development, or a build, pack or install error |
-| Package | Stray files, a missing dependency, `import` and `require` differing, types broken for a module setting |
+| Package | Stray files, a missing dependency, `import` and `require` differing, types broken for a module setting or an older project |
 | Types | PR desk no longer compiles against the published types |
-| Public API | A public name disappeared, or nothing here uses it |
+| Public API | A public name disappeared, or nothing here uses an accepted one |
 | llm-exe's own tests | Any of them |
 | PR desk, end to end | The app's answer or a request it sends changed |
 | Every feature, end to end | Any provider, parser, prompt, executor, state, embedding or error behavior changed |
-| Coverage | Too few of llm-exe's lines ran |
+| Coverage | Less than 92% of llm-exe's lines ran |
 
 The gate makes no paid calls. Real provider replies were recorded once into
 `fixtures/cassettes` and are replayed. Replies that can't be recorded on demand,
@@ -53,12 +53,18 @@ are refused on a machine that can't do that.
 ## Prove the gate notices
 
 ```bash
-npm run bugs                  # every fix merged since June
+npm run bugs                  # every fix merged since June, about 4 minutes
+npm run bugs -- --part 1/6    # a sixth of them, added to the same report
 npm run bugs -- --only 1020   # one of them
 ```
 
 This undoes past llm-exe fixes on today's code, one at a time, and checks that
-something here fails.
+something here fails. llm-exe's own tests are left out, because each fix shipped
+with a test for it.
+
+The first run caught 32 of the 46 bugs that could be put back. Checks were then
+added for the kinds of bug it missed, and it now catches 45. Only the first run
+was blind. `gate/first-pass.json` keeps it.
 
 ## When llm-exe changes
 
