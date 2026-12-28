@@ -18,8 +18,8 @@ npm run desk -- ask "What breaks if I merge #1062?"
 npm run desk -- plan --offline               # saved results, no calls, no cost
 ```
 
-Reviews call OpenAI. The key comes from `OPENAI_API_KEY`, or from AWS when it
-isn't set. Each run stops before it spends $0.05. Add `--live` to read the queue
+Reviews call OpenAI. The key comes from `OPENAI_API_KEY`, in the shell or in
+`.env`, or from the command in `DESK_KEY_COMMAND`. Each run stops before it spends $0.05. Add `--live` to read the queue
 from GitHub instead of the saved copy.
 
 ## Check a build of llm-exe
