@@ -130,7 +130,7 @@ const fresh = await pool(fixes, workers, async (fix, slot): Promise<BugResult> =
   const lane = lanes[slot];
   if (!lane) throw new Error(`No lane ${slot}`);
   if (!(await undo(fix, lane.source))) return { ...fix, outcome: "overlaps", catches: [] };
-  const built = await run("npm", ["run", "-s", "build:package"], { cwd: lane.source, untrusted: true });
+  const built = await run("npm", ["run", "-s", "build:package"], { cwd: lane.source, untrusted: { writes: [lane.source] } });
   if (!built.ok) return { ...fix, outcome: "no build", catches: [] };
   await cp(join(lane.source, "dist"), join(lane.app, "node_modules/llm-exe/dist"), { recursive: true });
   const checks = await checkBuild(lane.app);

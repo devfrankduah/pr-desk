@@ -2,7 +2,7 @@ import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { cacheDir, canSandbox, mustRun, root, run } from "./process.ts";
+import { cacheDir, mustRun, root, run, sandboxProblem } from "./process.ts";
 
 /** A build of llm-exe, packed exactly as npm would receive it. */
 export type Candidate = {
@@ -107,9 +107,10 @@ async function prepare(plan: {
   base: string;
   merges: { number: string; head: string }[];
 }): Promise<Candidate> {
-  if (plan.fork && !canSandbox) {
+  const problem = plan.fork ? sandboxProblem() : null;
+  if (problem) {
     throw new Error(
-      `${plan.label} comes from a fork, and this machine can't sandbox it. Refusing to run it.`,
+      `${plan.label} comes from a fork, and this machine can't sandbox it: ${problem}. Refusing to run it.`,
     );
   }
   const heads = plan.merges.map(({ head }) => head);
@@ -151,6 +152,11 @@ async function prepare(plan: {
   return candidate;
 }
 
+/**
+ * Each step can write only what it makes. The packed tarball and the "ready"
+ * file are out of reach of the build, which could otherwise leave a link there
+ * for the gate to follow.
+ */
 export async function pack(
   source: string,
   home: string,
@@ -160,21 +166,23 @@ export async function pack(
     await mustRun(
       "npm",
       ["run", "-s", "build:package", "--", "--sourcemap", "--out-dir", mappedDist],
-      { cwd: source, untrusted: true },
+      { cwd: source, untrusted: { writes: [source, mappedDist] } },
     );
   }
   await mustRun("npm", ["run", "-s", "build:package"], {
     cwd: source,
-    untrusted: true,
+    untrusted: { writes: [source] },
   });
-  await mustRun("npm", ["pack", "--silent", "--ignore-scripts", "--pack-destination", home], {
+  const folder = join(home, "packed");
+  await mustRun("npm", ["pack", "--silent", "--ignore-scripts", "--pack-destination", folder], {
     cwd: source,
+    untrusted: { writes: [folder] },
   });
-  const packed = (await readdir(home)).find((file) =>
+  const packed = (await readdir(folder)).find((file) =>
     /^llm-exe-.*\.tgz$/.test(file),
   );
   if (!packed) throw new Error("npm pack produced no tarball");
-  await rename(join(home, packed), join(home, "llm-exe.tgz"));
+  await rename(join(folder, packed), join(home, "llm-exe.tgz"));
 }
 
 /** Copies of PR desk with one build of llm-exe installed from its tarball. */

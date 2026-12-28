@@ -33,7 +33,7 @@ console.log(JSON.stringify(names));
 export async function readSurface(candidate: Candidate, app: string): Promise<Surface> {
   const output = await mustRun("node", ["--input-type=module", "-e", probe], {
     cwd: app,
-    untrusted: true,
+    untrusted: { writes: [] },
   });
   const surface = JSON.parse(output.trim().split("\n").at(-1) ?? "{}") as Surface;
 

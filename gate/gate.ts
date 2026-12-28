@@ -7,6 +7,7 @@ import {
   coverageStage,
   useMappedBuild,
   ownTestsStage,
+  outputFolder,
   packageStage,
   runScenarios,
   scenarioChecks,
@@ -77,7 +78,7 @@ export async function runGate(
     ]);
     if (ownTests) await report(stage("own", "llm-exe's own tests", () => ownTestsStage(built)));
     await useMappedBuild(built, app);
-    const coverageDir = join(app, "v8");
+    const coverageDir = join(outputFolder(app), "v8");
     await rm(coverageDir, { recursive: true, force: true });
     await report(
       stage("app", "PR desk, end to end", async () => scenarioChecks(await runScenarios(app, { folder: "desk", coverageDir }))),
