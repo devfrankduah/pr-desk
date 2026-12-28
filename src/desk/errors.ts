@@ -6,6 +6,11 @@ export abstract class DeskError extends Error {
   readonly tryAgain: boolean = false;
 }
 
+/** A command was typed wrong. Shown with how to get it right, without a code. */
+export class UsageError extends Error {
+  override readonly name = "UsageError";
+}
+
 export class QueueError extends DeskError {
   override readonly name = "QueueError";
   readonly code = "desk.queue";

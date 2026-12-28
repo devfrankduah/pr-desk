@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { ask } from "./desk/ask.ts";
 import type { Desk } from "./desk/desk.ts";
 import { findDuplicates } from "./desk/duplicates.ts";
-import { NothingSavedError } from "./desk/errors.ts";
+import { NothingSavedError, UsageError } from "./desk/errors.ts";
 import { explainFailure } from "./desk/failures.ts";
 import { Ledger, defaultBudget } from "./desk/ledger.ts";
 import { writeMessage } from "./desk/message.ts";
@@ -84,10 +84,6 @@ export type Io = {
 };
 
 const exit = { done: 0, failed: 1, usage: 2, nothingSaved: 3, budget: 4 } as const;
-
-class UsageError extends Error {
-  override readonly name = "UsageError";
-}
 
 function parse(args: string[]) {
   try {

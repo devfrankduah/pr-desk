@@ -26,6 +26,7 @@ const mark = (label, tone) => make("span", { className: `mark ${tone}`, textCont
 const list = (items) => make("ul", {}, ...items.map((item) => make("li", { textContent: item })));
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 let current = null;
+let repo = "";
 
 function row(pull) {
   const button = make("button", { type: "button" },
@@ -70,12 +71,13 @@ function show(pull) {
     act.disabled = false;
     act.textContent = "Review again";
   });
-  const link = make("a", { href: `https://github.com/llm-exe/llm-exe/pull/${Number(pull.number)}`, textContent: `#${pull.number} on GitHub`, target: "_blank", rel: "noreferrer" });
+  const link = make("a", { href: `https://github.com/${repo}/pull/${Number(pull.number)}`, textContent: `#${pull.number} on GitHub`, target: "_blank", rel: "noreferrer" });
   $("detail").replaceChildren(...present([
     make("h2", { textContent: pull.title }),
     make("p", { className: "quiet" }, link, ` by ${pull.author}, ${pull.additions} added, ${pull.deletions} removed`),
     make("p", {},
-      pull.gate ? mark(pull.gate.verdict === "safe" ? "Gate passed" : "Gate blocked", pull.gate.verdict === "safe" ? "good" : "bad") : mark("Gate not run", "known"),
+      pull.gate ? mark(pull.gate.verdict === "safe" ? "Gate passed" : "Gate blocked", pull.gate.verdict === "safe" ? "good" : "bad") : null,
+      pull.gate === null ? mark("Gate not run", "known") : null,
       pull.draft ? mark("Draft", "known") : null,
       pull.fork ? mark("Outside contributor", "known") : null),
     pull.gate?.problem ? make("p", { textContent: pull.gate.problem }) : null,
@@ -106,7 +108,8 @@ $("ask").addEventListener("submit", async (event) => {
 });
 
 try {
-  const { repo, takenAt, pulls, hasReport } = await api("/api/queue");
+  const { takenAt, pulls, hasReport, ...queue } = await api("/api/queue");
+  repo = queue.repo;
   $("status").textContent = `${repo}, ${plural(pulls.length, "open pull request")}, as of ${takenAt}`;
   $("report").hidden = !hasReport;
   $("ready").replaceChildren(...pulls.filter(({ place }) => place === "ready").map(row));
