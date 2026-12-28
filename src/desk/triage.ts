@@ -20,7 +20,8 @@ import {
   riskPrompt,
   testsPrompt,
 } from "./prompts.ts";
-import type { PullRequest } from "./queue.ts";
+import { defaultRepo } from "./project.ts";
+import type { PullRequest, Queue } from "./queue.ts";
 
 export const kinds = [
   "bugfix",
@@ -68,6 +69,21 @@ export const assessmentSchema = defineSchema({
   },
   required: ["summary", "area", "behaviorChange", "reasons"],
 });
+
+/** Other projects aren't split into llm-exe's modules. */
+const anyProjectSchema = defineSchema({
+  ...assessmentSchema,
+  properties: {
+    ...assessmentSchema.properties,
+    area: {
+      type: "string",
+      description: "The part of the project it changes, in one to three words",
+    },
+  },
+});
+
+const assessmentSchemaFor = ({ repo }: Queue) =>
+  repo === defaultRepo ? assessmentSchema : anyProjectSchema;
 
 const releaseNoteSchema = defineSchema({
   type: "object",
@@ -141,16 +157,18 @@ export function snippetsInDescription(pullRequest: PullRequest) {
  * Builds the executors once. They are shared by every pull request in the run,
  * so each call is tagged with its own trace id.
  */
-export function createReviewer({ model, ledger, diffs }: Desk) {
+export function createReviewer({ queue, model, ledger, diffs }: Desk) {
+  const loaded = { queue, diffs };
   const llm = ledger.meter(model);
   const options = { hooks: ledger.hooks(model) };
 
+  const schema = assessmentSchemaFor(queue);
   const assessment = createLlmExecutor(
     {
       name: "assessment",
       llm,
-      prompt: assessmentPrompt(diffs),
-      parser: createParser("json", { schema: assessmentSchema }),
+      prompt: assessmentPrompt(loaded),
+      parser: createParser("json", { schema }),
     },
     options,
   );
@@ -158,7 +176,7 @@ export function createReviewer({ model, ledger, diffs }: Desk) {
     {
       name: "breaking",
       llm,
-      prompt: breakingPrompt(diffs),
+      prompt: breakingPrompt(loaded),
       parser: createParser("boolean", { match: "extract" }),
     },
     options,
@@ -167,7 +185,7 @@ export function createReviewer({ model, ledger, diffs }: Desk) {
     {
       name: "risk",
       llm,
-      prompt: riskPrompt(diffs),
+      prompt: riskPrompt(loaded),
       parser: createParser("number"),
     },
     options,
@@ -176,7 +194,7 @@ export function createReviewer({ model, ledger, diffs }: Desk) {
     {
       name: "kind",
       llm,
-      prompt: kindPrompt(diffs, kinds),
+      prompt: kindPrompt(loaded, kinds),
       parser: createParser("stringExtract", { enum: kinds }),
     },
     options,
@@ -185,7 +203,7 @@ export function createReviewer({ model, ledger, diffs }: Desk) {
     {
       name: "tests",
       llm,
-      prompt: testsPrompt(diffs),
+      prompt: testsPrompt(loaded),
       parser: createParser("listToArray"),
     },
     options,
@@ -194,7 +212,7 @@ export function createReviewer({ model, ledger, diffs }: Desk) {
     {
       name: "facts",
       llm,
-      prompt: factsPrompt(diffs),
+      prompt: factsPrompt(loaded),
       parser: createParser("listToKeyValue"),
     },
     options,
@@ -203,7 +221,7 @@ export function createReviewer({ model, ledger, diffs }: Desk) {
     {
       name: "release-note",
       llm,
-      prompt: releaseNotePrompt(diffs),
+      prompt: releaseNotePrompt(loaded),
       parser: createParser("listToJson", { schema: releaseNoteSchema }),
     },
     options,
@@ -212,7 +230,7 @@ export function createReviewer({ model, ledger, diffs }: Desk) {
     {
       name: "read-first",
       llm,
-      prompt: readFirstPrompt(diffs),
+      prompt: readFirstPrompt(loaded),
       parser: changedPathsParser,
     },
     options,
@@ -221,7 +239,7 @@ export function createReviewer({ model, ledger, diffs }: Desk) {
     {
       name: "repro",
       llm,
-      prompt: reproPrompt(diffs),
+      prompt: reproPrompt(loaded),
       parser: createParser("markdownCodeBlock"),
     },
     options,
@@ -236,7 +254,7 @@ export function createReviewer({ model, ledger, diffs }: Desk) {
     const trace = { traceId: ledger.traceFor(pullRequest.number) };
     const input = { ...pullRequest, ...(focus ? { focus } : {}) };
     const [assessed, breaks, riskScore, kindOfChange] = await Promise.all([
-      assessment.execute({ ...input, schema: assessmentSchema }, trace),
+      assessment.execute({ ...input, schema }, trace),
       breaking.execute(input, trace),
       risk.execute(input, trace),
       kind.execute(input, trace),

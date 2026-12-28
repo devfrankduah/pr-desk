@@ -83,6 +83,14 @@ function flag(fields: Fields, key: string, where: string): boolean {
   return value;
 }
 
+/** Goes into prompts, links and file names, so nothing else may pass. */
+function repository(name: string): string {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(name) || name.startsWith("-")) {
+    throw new QueueError(`"${name}" is not an owner/name repository`);
+  }
+  return name;
+}
+
 function reviewState(value: unknown): ReviewState {
   switch (value) {
     case "APPROVED":
@@ -148,7 +156,7 @@ export function parseSavedQueue(value: unknown): LoadedQueue {
   }
   return {
     queue: {
-      repo: text(fields, "repo", "queue"),
+      repo: repository(text(fields, "repo", "queue")),
       takenAt: text(fields, "takenAt", "queue"),
       pullRequests: saved.map(({ pullRequest }) => pullRequest),
     },
@@ -255,13 +263,11 @@ function livePullRequest(value: unknown, index: number): PullRequest {
 }
 
 export async function loadLiveQueue(
-  repo: string,
+  name: string,
   takenAt: string,
   gh: GhRunner = ghCli,
 ): Promise<LoadedQueue> {
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || repo.startsWith("-")) {
-    throw new QueueError(`"${repo}" is not an owner/name repository`);
-  }
+  const repo = repository(name);
   const printed = await gh([
     "pr",
     "list",

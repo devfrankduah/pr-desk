@@ -31,6 +31,7 @@ for (const [name, value, message] of [
   ["a missing title", saved({ title: undefined }), "pullRequests[0].title should be text"],
   ["a null body", saved({ body: null }), "pullRequests[0].body should be text"],
   ["a bad file", saved({ files: [{ path: "a" }] }), "pullRequests[0].files[0].additions should be a whole number"],
+  ["a repository that isn't one", { ...saved(), repo: "a/{{title}}" }, '"a/{{title}}" is not an owner/name repository'],
   ["the same number twice", { ...saved(), pullRequests: [...saved().pullRequests, ...saved().pullRequests] }, "The queue lists the same pull request twice"],
 ] as const) {
   test(`names the problem in a queue with ${name}`, () => {

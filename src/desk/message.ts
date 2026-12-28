@@ -53,7 +53,7 @@ export function fillTemplate(template: string, steps: PlanStep[]): string {
 }
 
 export async function writeMessage(
-  { model, ledger }: Pick<Desk, "model" | "ledger">,
+  { queue, model, ledger }: Pick<Desk, "queue" | "model" | "ledger">,
   steps: PlanStep[],
   audience: string,
 ): Promise<Message> {
@@ -62,7 +62,7 @@ export async function writeMessage(
     {
       name: "draft-message",
       llm: ledger.meter(model),
-      prompt: messagePrompt(),
+      prompt: messagePrompt(queue),
       parser: createParser("string"),
     },
     { hooks: ledger.hooks(model) },
