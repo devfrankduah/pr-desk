@@ -183,7 +183,8 @@ checkParser(
     ["a zero, as documented", "Step 0 failed", false],
   ],
   [
-    ["both answers", "yes or no", "ambiguous_boolean"],
+    ["both answers", "yes or no", "ambiguous_boolean", { matchCount: 2 }],
+    ["three answers", "yes, no, and true", "ambiguous_boolean", { matchCount: 3 }],
     ["a yes and a zero", "Yes, I found 0 issues", "ambiguous_boolean"],
     ["a word that contains one", "Nothing notable yesterday", "unrecognized_boolean"],
     ["an accented near miss", "nó", "unrecognized_boolean"],
@@ -401,6 +402,14 @@ checkParser(
   ],
 );
 
+test("listToJson with a schema says why it refused", async () => {
+  const parser = createParser("listToJson", { schema: personSchema });
+  const { code, context } = await failureOf(() => parser.parse("Name: Ama"));
+  assert.equal(code, "parser.schema_validation_failed");
+  assert.equal(context.parser, "listToJson");
+  assert.equal(context.reason, "schema_validation_failed");
+});
+
 // ---------------------------------------------------------------------- json
 
 checkParser(
@@ -517,6 +526,7 @@ for (const [name, reply, field] of schemaFailures) {
     const { code, context } = await failureOf(() => parser.parse(reply));
     assert.equal(code, "parser.schema_validation_failed");
     assert.equal(context.parser, "json");
+    assert.equal(context.reason, "schema_validation_failed");
     const errors = context.schemaErrors;
     assert.equal(Array.isArray(errors) && errors.length, 1);
     assert.equal(JSON.stringify(errors).includes(field), true);
@@ -817,7 +827,11 @@ for (const [name, make] of everyParser) {
     ["null", null],
     ["undefined", undefined],
     ["number", 42],
+    ["array", ["yes"]],
+    ["object", { answer: "yes" }],
   ] as const) {
+    // json also takes a value that is already parsed.
+    if (name === "json" && typeof value === "object" && value !== null) continue;
     test(`${name} refuses ${received} instead of a string`, async () => {
       const { code, context } = await failureOf(() =>
         // @ts-expect-error a parser only takes the reply's text
