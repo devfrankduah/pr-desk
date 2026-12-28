@@ -386,6 +386,17 @@ test("numOfAttempts 1 never retries", async () => {
   });
 });
 
+test(
+  "A prompt Gemini blocked isn't sent again",
+  { todo: "llm.invalid_response_shape is always retried, so a blocked prompt is sent and billed twice" },
+  async () => {
+    const blocked = { body: { promptFeedback: { blockReason: "SAFETY" }, usageMetadata: { promptTokenCount: 3, totalTokenCount: 3 } } };
+    await withWire([blocked], () =>
+      failureOf(() => useLlm("google.gemini-3.8-flash", quick).call("Hello")),
+    );
+  },
+);
+
 test("A failed request does not leak a rejection past the timeout", async () => {
   const stray: unknown[] = [];
   const listen = (reason: unknown) => stray.push(reason);
@@ -656,8 +667,8 @@ const openAiFamilyReplies: OddReply[] = [
     { name: "null content", reply: chat({ content: null }), expect: [] },
     { name: "a null message", reply: chat(null), expect: [] },
     { name: "a null choice", reply: chat({}, { choices: [null] }), expect: [] },
-    { name: "empty choices", reply: chat({}, { choices: [] }), expect: [] },
-    { name: "null choices", reply: chat({}, { choices: null }), expect: [] },
+    { name: "empty choices", reply: chat({}, { choices: [] }), expect: "error" },
+    { name: "null choices", reply: chat({}, { choices: null }), expect: "error" },
 ];
 
 const claudeContent = (content: unknown, more: Record<string, unknown> = {}): WireReply => ({
@@ -691,8 +702,8 @@ const oddReplies: Record<string, OddReply[]> = {
     { name: "an unknown block type", reply: claudeContent([{ type: "server_tool_use", id: "s", name: "web_search", input: {} }, claudeText]), expect: [hi] },
     { name: "a tool call without input", todo: "input is undefined, though its type says it is always an object", reply: claudeContent([{ type: "tool_use", id: "call_1", name: "lookup" }]), expect: [{ ...lookup, input: {} }] },
     { name: "empty content", reply: claudeContent([]), expect: [] },
-    { name: "null content", reply: claudeContent(null), expect: [] },
-    { name: "missing content", reply: claudeContent(undefined), expect: [] },
+    { name: "null content", reply: claudeContent(null), expect: "error" },
+    { name: "missing content", reply: claudeContent(undefined), expect: "error" },
   ],
   Gemini: [
     html,
@@ -706,7 +717,7 @@ const oddReplies: Record<string, OddReply[]> = {
     { name: "empty parts", reply: geminiReply([]), expect: [] },
     { name: "no content", reply: { body: { candidates: [{ finishReason: "SAFETY", index: 0 }], usageMetadata: { promptTokenCount: 3, totalTokenCount: 3 } } }, expect: [] },
     { name: "a null candidate", reply: { body: { candidates: [null] } }, expect: [] },
-    { name: "a blocked prompt", reply: { body: { promptFeedback: { blockReason: "SAFETY" }, usageMetadata: { promptTokenCount: 3, totalTokenCount: 3 } } }, expect: [] },
+    { name: "a blocked prompt", reply: { body: { promptFeedback: { blockReason: "SAFETY" }, usageMetadata: { promptTokenCount: 3, totalTokenCount: 3 } } }, expect: "error" },
   ],
   Ollama: [
     // Ollama's own format is text, so these reach its line parser.
@@ -723,7 +734,7 @@ const oddReplies: Record<string, OddReply[]> = {
     cutJson,
     dropped,
     { name: "a null block among good ones", reply: claudeContent([null, claudeText]), expect: [hi] },
-    { name: "null content", reply: claudeContent(null), expect: [] },
+    { name: "null content", reply: claudeContent(null), expect: "error" },
   ],
   "Bedrock Meta": [
     empty,

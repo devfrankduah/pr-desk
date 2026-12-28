@@ -86,6 +86,14 @@ function explainLlmExeError(error: unknown): Failure | null {
       tryAgain: true,
     };
   }
+  if (isLlmExeError(error, "llm.invalid_response_shape")) {
+    return {
+      code: error.code,
+      summary: `${error.context?.provider ?? "The model"} sent no usable answer`,
+      advice: error.message,
+      tryAgain: true,
+    };
+  }
   if (isLlmExeError(error, "request.timeout")) {
     return {
       code: error.code,

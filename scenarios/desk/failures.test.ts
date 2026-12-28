@@ -65,12 +65,46 @@ test("waits out one rate limit and counts the retry", () =>
     },
   ));
 
+const blockedPrompt: WireReply = {
+  body: {
+    promptFeedback: { blockReason: "SAFETY" },
+    usageMetadata: { promptTokenCount: 5, totalTokenCount: 5 },
+  },
+};
+const proxyPage: WireReply = {
+  headers: { "content-type": "text/html" },
+  body: "<html>Log in to the proxy</html>",
+};
+
 const cases: [
   name: string,
   replies: (WireReply | Error)[],
   options: DeskOptions,
   expected: Failure,
 ][] = [
+  [
+    "a prompt Gemini blocked",
+    [blockedPrompt, blockedPrompt],
+    { model: "google" },
+    {
+      code: "llm.invalid_response_shape",
+      summary: "google.chat sent no usable answer",
+      advice:
+        "Invalid response from google.chat: expected a non-empty candidates array. Prompt was blocked: SAFETY",
+      tryAgain: true,
+    },
+  ],
+  [
+    "a login page from a proxy",
+    [proxyPage, proxyPage],
+    {},
+    {
+      code: "llm.invalid_response_shape",
+      summary: "openai.chat sent no usable answer",
+      advice: "Invalid response from openai.chat: expected a non-empty choices array",
+      tryAgain: true,
+    },
+  ],
   [
     "a rate limit that says how long to wait",
     [1, 2].map(() => errorReply(429, "Slow down", { "retry-after": "2" })),
@@ -182,11 +216,6 @@ for (const [name, reply, model] of [
   // llm-exe drops OpenAI's refusal text, so the reason can't be shown.
   ["an OpenAI refusal", openAiReply({ content: null, refusal: "I can't help." }), "openai"],
   ["a Claude refusal", anthropicReply([], "refusal"), "anthropic"],
-  [
-    "a prompt Gemini blocked",
-    { body: { promptFeedback: { blockReason: "SAFETY" }, usageMetadata: { promptTokenCount: 5, totalTokenCount: 5 } } },
-    "google",
-  ],
 ] as const) {
   test(`asks to try again after ${name}`, async () => {
     const { failure } = await failWith([reply], { model });
