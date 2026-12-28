@@ -39,7 +39,9 @@ const nodeFolders = [
  */
 function boxCommand(cwd: string, { writes, network = false }: Box): string[] {
   const reads = [cacheDir, cwd, ...nodeFolders];
-  return macBox(reads, writes, network);
+  return process.platform === "darwin"
+    ? macBox(reads, writes, network)
+    : linuxBox(cwd, reads, writes, network);
 }
 
 const foldersAbove = (path: string): string[] =>
@@ -71,11 +73,46 @@ function macBox(reads: string[], writes: string[], network: boolean): string[] {
   return ["/usr/bin/sandbox-exec", "-p", profile.join("\n")];
 }
 
+/**
+ * Starts from an empty file system and adds what the step needs, so the rest of
+ * the machine isn't there to protect. It has a process list of its own too, and
+ * everything it started ends with it.
+ */
+function linuxBox(cwd: string, reads: string[], writes: string[], network: boolean): string[] {
+  const bind = (how: string, paths: string[]) => paths.flatMap((path) => [how, path, path]);
+  return [
+    "bwrap",
+    "--unshare-all",
+    "--unshare-user",
+    // The workflows let every program make namespaces. Not from in here.
+    "--disable-userns",
+    "--die-with-parent",
+    "--new-session",
+    ...bind("--ro-bind-try", ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc"]),
+    // On most systems /etc/resolv.conf is a link to a file outside /etc.
+    ...(network ? ["--share-net", ...bind("--ro-bind-try", [realpathSync("/etc/resolv.conf")])] : []),
+    "--proc",
+    "/proc",
+    "--dev",
+    "/dev",
+    "--tmpfs",
+    "/tmp",
+    ...bind("--ro-bind-try", reads),
+    ...bind("--bind", writes),
+    // Last, because the folders above are made on it.
+    "--remount-ro",
+    "/",
+    "--chdir",
+    cwd,
+    "--",
+  ];
+}
+
 let problem: string | null | undefined;
 
 /**
  * Why this machine can't box untrusted code, or null when it can. Found out by
- * trying, because a sandbox can be installed and still not be allowed to start.
+ * trying: Ubuntu lets you install bubblewrap and then blocks what it needs.
  */
 export function sandboxProblem(): string | null {
   if (problem === undefined) problem = trySandbox();
@@ -83,7 +120,9 @@ export function sandboxProblem(): string | null {
 }
 
 function trySandbox(): string | null {
-  if (process.platform !== "darwin") return `there is no sandbox for ${process.platform}`;
+  if (process.platform !== "darwin" && process.platform !== "linux") {
+    return `there is no sandbox for ${process.platform}`;
+  }
   const [file = "", ...args] = boxCommand(dirname(process.execPath), { writes: [] });
   const { status, error, stderr } = spawnSync(file, [...args, "node", "--version"], {
     env: minimalEnv(),

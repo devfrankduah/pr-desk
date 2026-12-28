@@ -5,6 +5,7 @@ import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { npmDownload } from "./candidate.ts";
 import { cacheDir, root, run, sandboxProblem } from "./process.ts";
 import type { Box } from "./process.ts";
@@ -141,6 +142,21 @@ test("it can't reach macOS system services", { skip: skip || process.platform !=
 test("it can't stop programs outside the box", { skip }, async () => {
   const { ok } = await node(`process.kill(Number(process.argv[1]), 0)`, [String(process.pid)], box());
   assert.equal(ok, false);
+});
+
+// macOS has nothing like this. A program left behind there stays boxed, but it
+// can go on writing to the folders its step was given.
+test("nothing it started goes on after it ends", { skip: skip || process.platform !== "linux" }, async () => {
+  const file = join(own, "late.txt");
+  const late = `setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(file)}, ""), 700)`;
+  const startLate = `require("node:child_process").spawn("node", ["-e", process.argv[1]], { detached: true, stdio: "ignore" }).unref()`;
+  await node(startLate, [late]);
+  await delay(1500);
+  assert.equal(existsSync(file), true, "it should go on outside the box");
+  await rm(file);
+  assert.equal((await node(startLate, [late], box())).ok, true);
+  await delay(1500);
+  assert.equal(existsSync(file), false);
 });
 
 /** A checkout that npm accepts, with one dependency that git has to fetch. */
