@@ -108,6 +108,7 @@ npm run report                # reports/report.html
 | PR desk, end to end | The app's answer or a request it sends changed |
 | Every feature, end to end | Any provider, parser, prompt, executor, state, embedding or error behavior changed |
 | Coverage | Less than 92% of llm-exe's lines ran. On a pull request this only warns, because new code isn't used here yet |
+| What this changes | Nothing, it only warns. It runs the types and scenarios on `development` too and counts what the pull request fixed or broke. When library code changed and no result did, nothing here covers that change |
 
 The gate makes no paid calls. Real provider replies were recorded once into
 `fixtures/cassettes` and are replayed. Replies that can't be recorded on demand,

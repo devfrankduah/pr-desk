@@ -46,6 +46,16 @@ test("warns when library code changes and no check notices", () => {
   ]);
 });
 
+test("names only the first few files of a large change", () => {
+  const same = [check("a: same", "pass")];
+  const files = Array.from({ length: 7 }, (_, index) => `src/${index}.ts`);
+  const [warning] = changeChecks(same, same, files).checks;
+  assert.equal(
+    warning?.detail,
+    "It changes src/0.ts, src/1.ts, src/2.ts, src/3.ts, src/4.ts and 2 more, and every check gives the same result without it. Add a check that fails on development.",
+  );
+});
+
 test("says nothing is missing when no library code changes", () => {
   const same = [check("a: same", "pass")];
   assert.deepEqual(changeChecks(same, same, []), {

@@ -56,12 +56,14 @@ export function changeChecks(
   if (libraryFiles.length === 0) {
     return { checks: [{ name: "Changes no library code", status: "pass" }], summary: "No library code" };
   }
+  const named = libraryFiles.slice(0, 5).join(", ");
+  const more = libraryFiles.length > 5 ? ` and ${libraryFiles.length - 5} more` : "";
   return {
     checks: [
       {
         name: "A check notices what this changes",
         status: "warn",
-        detail: `It changes ${libraryFiles.join(", ")}, and every check gives the same result without it. Add a check that fails on development.`,
+        detail: `It changes ${named}${more}, and every check gives the same result without it. Add a check that fails on development.`,
       },
     ],
     summary: "No check noticed it",

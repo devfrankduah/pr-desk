@@ -15,6 +15,9 @@ export type Candidate = {
   tarball: string;
   /** Same code built with a source map, used only to measure coverage. */
   mappedDist: string;
+  /** The commit of development it was merged into, or null for anything else. */
+  mergedInto: string | null;
+  changedFiles: string[];
 };
 
 const mirror = join(cacheDir, "llm-exe.git");
@@ -114,6 +117,11 @@ async function prepare(plan: {
     );
   }
   const heads = plan.merges.map(({ head }) => head);
+  // Asked of the mirror, because a build could edit the settings git reads in
+  // its own checkout.
+  const changed = await Promise.all(
+    heads.map((head) => git(["diff", "--name-only", "-z", `${plan.base}...${head}`])),
+  );
   const merged =
     heads.length > 1 ? createHash("sha256").update(heads.join()).digest("hex") : (heads[0] ?? "");
   const sha = [plan.base, merged].filter(Boolean).map((id) => id.slice(0, 9)).join("+");
@@ -126,6 +134,8 @@ async function prepare(plan: {
     source: join(home, "source"),
     tarball: join(home, "llm-exe.tgz"),
     mappedDist: join(home, "mapped"),
+    mergedInto: heads.length > 0 ? plan.base : null,
+    changedFiles: [...new Set(changed.flatMap((files) => files.split("\0").filter(Boolean)))],
   };
   if (existsSync(join(home, "ready"))) return candidate;
 

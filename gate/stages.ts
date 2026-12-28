@@ -52,6 +52,11 @@ async function applyKnownIssues(checks: Check[]): Promise<Check[]> {
   });
 }
 
+const brokeSummary = "The stage itself broke";
+
+/** True when a stage has no results of its own, only the reason it stopped. */
+export const didNotRun = ({ summary }: StageResult): boolean => summary === brokeSummary;
+
 const worst = (checks: Check[]): Status =>
   checks.some(({ status }) => status === "fail")
     ? "fail"
@@ -76,7 +81,7 @@ export async function stage(
       id,
       title,
       status: "fail",
-      summary: "The stage itself broke",
+      summary: brokeSummary,
       checks: [{ name: title, status: "fail", detail }],
       ms: since(started),
     };
