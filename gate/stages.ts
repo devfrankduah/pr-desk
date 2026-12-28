@@ -1,8 +1,9 @@
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { constants, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { npmDownload } from "./candidate.ts";
 import type { Candidate } from "./candidate.ts";
 import { readCoverage } from "./coverage.ts";
 import { root, run } from "./process.ts";
@@ -87,7 +88,7 @@ const since = (started: number) => Math.round(performance.now() - started);
 const tsc = (app: string, args: string[]) =>
   run("node", [join(app, "node_modules/typescript/bin/tsc"), ...args], {
     cwd: app,
-    untrusted: true,
+    untrusted: { writes: [] },
   });
 
 /** What someone gets from `npm install llm-exe`. */
@@ -95,7 +96,7 @@ export async function packageStage(candidate: Candidate, app: string) {
   const installed = join(app, "node_modules/llm-exe");
   const checks: Check[] = [];
 
-  const listed = await run("tar", ["-tzf", candidate.tarball], { cwd: app });
+  const listed = await run("tar", ["-tzf", candidate.tarball], { cwd: app, untrusted: { writes: [] } });
   const strays = listed.output
     .trim()
     .split("\n")
@@ -110,7 +111,7 @@ export async function packageStage(candidate: Candidate, app: string) {
   const loaded = await run(
     "node",
     ["-e", `import("llm-exe").then((esm) => { const cjs = require("llm-exe"); console.log(JSON.stringify([Object.keys(esm).filter((k) => k !== "default" && k !== "module.exports").sort(), Object.keys(cjs).sort()])) })`],
-    { cwd: app, untrusted: true },
+    { cwd: app, untrusted: { writes: [] } },
   );
   if (loaded.ok) {
     const [esm, cjs] = JSON.parse(loaded.output) as [string[], string[]];
@@ -166,15 +167,13 @@ async function strictInstallCheck(candidate: Candidate): Promise<Check> {
   try {
     await writeFile(join(folder, "package.json"), JSON.stringify({ name: "strict", version: "1.0.0", private: true }));
     const installed = await run(
-      "npm",
-      ["install", candidate.tarball, "--install-strategy=linked", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline", "--loglevel=error"],
-      { cwd: folder },
+      ...npmDownload(folder, ["install", candidate.tarball, "--install-strategy=linked"], "npm-app"),
     );
     if (!installed.ok) return { name, status: "fail", detail: installed.output.slice(-800) };
     const loaded = await run(
       "node",
       ["-e", `import("llm-exe").then(() => require("llm-exe")).catch((error) => { console.log(error.message.split(" imported from")[0]); process.exit(1); })`],
-      { cwd: folder, untrusted: true },
+      { cwd: folder, untrusted: { writes: [] } },
     );
     return { name, status: loaded.ok ? "pass" : "fail", detail: loaded.output.trim() || undefined };
   } finally {
@@ -232,13 +231,16 @@ export const cause = (thrown: unknown): unknown => (isLlmExeError(thrown) ? thro
 /** llm-exe's own suite, split so it finishes in the time of its slowest part. */
 export async function ownTestsStage(candidate: Candidate, shards = 2) {
   const jest = join(candidate.source, "node_modules/jest/bin/jest.js");
+  const inSource = { cwd: candidate.source, untrusted: { writes: [candidate.source] } };
+  // Both parts share it, and no other candidate can plant compiled tests in it.
+  const jestCache = join(candidate.source, "node_modules/.cache/jest");
   const [types, ...parts] = await Promise.all([
-    run("npm", ["run", "-s", "typecheck"], { cwd: candidate.source, untrusted: true }),
+    run("npm", ["run", "-s", "typecheck"], inSource),
     ...Array.from({ length: shards }, (_, index) =>
       run(
         "node",
-        ["--experimental-vm-modules", jest, "--config", "jest.config.ts", "--forceExit", "--maxWorkers=1", "--silent", `--shard=${index + 1}/${shards}`],
-        { cwd: candidate.source, untrusted: true },
+        ["--experimental-vm-modules", jest, "--config", "jest.config.ts", "--forceExit", "--maxWorkers=1", "--silent", `--cacheDirectory=${jestCache}`, `--shard=${index + 1}/${shards}`],
+        inSource,
       ),
     ),
   ]);
@@ -280,11 +282,18 @@ export async function typesStage(app: string) {
   };
 }
 
+/**
+ * Where scenario runs leave their results. They can write here and not in the
+ * app, so one run can't change the checks or the build that the next one uses.
+ */
+export const outputFolder = (app: string) => `${app}-output`;
+
 export async function runScenarios(
   app: string,
   { folder = "**", coverageDir }: { folder?: string; coverageDir?: string } = {},
 ): Promise<ScenarioResult[]> {
-  const resultsFile = join(app, `results-${folder.replace(/\W/g, "") || "all"}.jsonl`);
+  const output = outputFolder(app);
+  const resultsFile = join(output, `results-${folder.replace(/\W/g, "") || "all"}.jsonl`);
   await rm(resultsFile, { force: true });
   const outcome = await run(
     "node",
@@ -299,13 +308,16 @@ export async function runScenarios(
     ],
     {
       cwd: app,
-      untrusted: true,
+      untrusted: { writes: [output] },
       timeoutMs: 180_000,
       env: coverageDir ? { NODE_V8_COVERAGE: coverageDir } : {},
     },
   );
   const lines = existsSync(resultsFile)
-    ? (await readFile(resultsFile, "utf8")).split("\n").filter(Boolean)
+    ? // The run could have left a link to a private file in its place.
+      (await readFile(resultsFile, { encoding: "utf8", flag: constants.O_RDONLY | constants.O_NOFOLLOW }))
+        .split("\n")
+        .filter(Boolean)
     : [];
   if (lines.length === 0) {
     throw new Error(`No scenario ran.\n${outcome.output.slice(-2000)}`);

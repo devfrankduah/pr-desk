@@ -4,7 +4,7 @@ import type { GateReport } from "./gate.ts";
 import { root } from "./process.ts";
 import { fixedMark } from "./stages.ts";
 
-type BugReport = {
+export type BugReport = {
   summary: { ranAt: string; llmExe: string; fixes: number; testable: number; caught: number; caughtByApp: number; overlaps: number; noBuild: number };
   results: { number: number; title: string; mergedAt: string; outcome: string; catches: { by: string; check: string; detail: string }[] }[];
 };

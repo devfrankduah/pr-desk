@@ -2,7 +2,7 @@ import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { cacheDir, canSandbox, mustRun, root, run } from "./process.ts";
+import { cacheDir, mustRun, root, run, sandboxProblem } from "./process.ts";
 
 /** A build of llm-exe, packed exactly as npm would receive it. */
 export type Candidate = {
@@ -62,6 +62,18 @@ async function headOf(ref: string): Promise<string> {
 }
 
 /**
+ * True when no branch or tag holds the commit, so nobody with write access put
+ * it there. GitHub keeps fork commits in the same repository, under refs/pull.
+ */
+export async function isFromFork(commit: string, repository = mirror): Promise<boolean> {
+  const refs = await git(
+    ["for-each-ref", "--count=1", `--contains=${commit}`, "refs/heads/", "refs/tags/"],
+    repository,
+  );
+  return refs.trim() === "";
+}
+
+/**
  * `1062` is a pull request merged into development, because the merged result
  * is what ships. `1060+1062` merges both, in that order. Anything else is a
  * branch, tag or commit.
@@ -70,19 +82,12 @@ export async function buildCandidate(ref: string): Promise<Candidate> {
   const base = await headOf("refs/heads/development");
   if (!/^\d{1,6}(\+\d{1,6})*$/.test(ref)) {
     const sha = await headOf(ref);
-    return prepare({ ref, label: ref, fork: false, base: sha, merges: [] });
+    return prepare({ ref, label: ref, fork: await isFromFork(sha), base: sha, merges: [] });
   }
   const pulls = await Promise.all(
     ref.split("+").map(async (number) => {
       const head = await headOf(`refs/pull/${number}/head`);
-      const branches = await git([
-        "for-each-ref",
-        "--format=%(refname)",
-        `--points-at=${head}`,
-        "refs/heads/",
-      ]);
-      // A head that no branch in the repository points at came from a fork.
-      return { number, head, fork: branches.trim() === "" };
+      return { number, head, fork: await isFromFork(head) };
     }),
   );
   const names = pulls.map(({ number }) => `#${number}`);
@@ -102,9 +107,10 @@ async function prepare(plan: {
   base: string;
   merges: { number: string; head: string }[];
 }): Promise<Candidate> {
-  if (plan.fork && !canSandbox) {
+  const problem = plan.fork ? sandboxProblem() : null;
+  if (problem) {
     throw new Error(
-      `${plan.label} comes from a fork, and this machine can't sandbox it. Refusing to run it.`,
+      `${plan.label} comes from a fork, and this machine can't sandbox it: ${problem}. Refusing to run it.`,
     );
   }
   const heads = plan.merges.map(({ head }) => head);
@@ -135,17 +141,44 @@ async function prepare(plan: {
       throw new MergeConflict(`#${number} has conflicts:\n${result.output.trim()}`);
     }
   }
-  // Install scripts stay off: this step has network access.
-  await mustRun(
-    "npm",
-    ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline", "--loglevel=error"],
-    { cwd: candidate.source },
-  );
+  await mustRun(...npmDownload(candidate.source, ["ci"], "npm-source"));
   await pack(candidate.source, home, candidate.mappedDist);
   await writeFile(join(home, "ready"), "");
   return candidate;
 }
 
+/**
+ * An npm command that needs the network, which therefore has to run none of the
+ * candidate's code. Install scripts are off, and so is the .npmrc setting that
+ * names the program to use as git. It is boxed all the same, because `npm ci`
+ * empties whatever folder a committed node_modules link points to.
+ *
+ * A pull request's .npmrc can also send downloads through its own server. The
+ * lockfile catches that in `npm ci`, but PR desk's own install has no lockfile,
+ * so the two never share a cache.
+ */
+export function npmDownload(
+  folder: string,
+  args: string[],
+  cache: "npm-source" | "npm-app",
+): Parameters<typeof run> {
+  const cacheFolder = join(cacheDir, cache);
+  return [
+    "npm",
+    [...args, "--ignore-scripts", "--git=git", "--no-audit", "--no-fund", "--prefer-offline", "--loglevel=error"],
+    {
+      cwd: folder,
+      env: { npm_config_cache: cacheFolder },
+      untrusted: { writes: [folder, cacheFolder], network: true },
+    },
+  ];
+}
+
+/**
+ * Each step can write only what it makes. The packed tarball and the "ready"
+ * file are out of reach of the build, which could otherwise leave a link there
+ * for the gate to follow.
+ */
 export async function pack(
   source: string,
   home: string,
@@ -155,21 +188,23 @@ export async function pack(
     await mustRun(
       "npm",
       ["run", "-s", "build:package", "--", "--sourcemap", "--out-dir", mappedDist],
-      { cwd: source, untrusted: true },
+      { cwd: source, untrusted: { writes: [source, mappedDist] } },
     );
   }
   await mustRun("npm", ["run", "-s", "build:package"], {
     cwd: source,
-    untrusted: true,
+    untrusted: { writes: [source] },
   });
-  await mustRun("npm", ["pack", "--silent", "--ignore-scripts", "--pack-destination", home], {
+  const folder = join(home, "packed");
+  await mustRun("npm", ["pack", "--silent", "--ignore-scripts", "--pack-destination", folder], {
     cwd: source,
+    untrusted: { writes: [folder] },
   });
-  const packed = (await readdir(home)).find((file) =>
+  const packed = (await readdir(folder)).find((file) =>
     /^llm-exe-.*\.tgz$/.test(file),
   );
   if (!packed) throw new Error("npm pack produced no tarball");
-  await rename(join(home, packed), join(home, "llm-exe.tgz"));
+  await rename(join(folder, packed), join(home, "llm-exe.tgz"));
 }
 
 /** Copies of PR desk with one build of llm-exe installed from its tarball. */
@@ -188,10 +223,6 @@ export async function installApp(
   ) as { dependencies: Record<string, string> };
   manifest.dependencies["llm-exe"] = `file:${candidate.tarball}`;
   await writeFile(join(app, "package.json"), JSON.stringify(manifest, null, 2));
-  await mustRun(
-    "npm",
-    ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline", "--no-package-lock", "--loglevel=error"],
-    { cwd: app },
-  );
+  await mustRun(...npmDownload(app, ["install", "--no-package-lock"], "npm-app"));
   return app;
 }

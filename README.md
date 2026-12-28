@@ -113,9 +113,30 @@ The gate makes no paid calls. Real provider replies were recorded once into
 `fixtures/cassettes` and are replayed. Replies that can't be recorded on demand,
 like a rate limit or a broken tool call, are written by hand.
 
-A pull request's code runs in a macOS sandbox with no network, no access to
-credential folders and no secrets in its environment. Pull requests from forks
-are refused on a machine that can't do that.
+A pull request's code runs in a sandbox: `sandbox-exec` on macOS,
+[bubblewrap](https://github.com/containers/bubblewrap) on Linux. While it runs it
+has no network, can't read your home folder, finds no secrets in its environment,
+and writes only to its own folder in `.cache`. The sandbox can't tell when code
+is written to fool the checks, so read a stranger's diff too.
+
+On Linux, install the `bubblewrap` package. Ubuntu may still block it, and
+`.github/actions/setup` has the setting that allows it. To see whether yours
+works, run `node --test gate/sandbox.test.ts`. Without a working sandbox, pull
+requests from forks are refused and everything else runs unprotected.
+
+### Run the gate in CI
+
+The Gate workflow runs the same checks on GitHub. Start it from the Actions tab,
+or with:
+
+```bash
+gh workflow run gate.yml -f refs="1062 1060+1062" -f quick=true
+```
+
+The result is in the run's summary, with the full reports attached for 14 days.
+The "Bugs put back" workflow does this for `npm run bugs`, described next. Both
+use Actions minutes, so they run only when someone starts them. Types, scenarios
+and the sandbox test run on every pull request.
 
 ## Prove the gate notices
 
