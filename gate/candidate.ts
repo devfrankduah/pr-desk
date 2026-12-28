@@ -62,6 +62,18 @@ async function headOf(ref: string): Promise<string> {
 }
 
 /**
+ * True when no branch or tag holds the commit, so nobody with write access put
+ * it there. GitHub keeps fork commits in the same repository, under refs/pull.
+ */
+export async function isFromFork(commit: string, repository = mirror): Promise<boolean> {
+  const refs = await git(
+    ["for-each-ref", "--count=1", `--contains=${commit}`, "refs/heads/", "refs/tags/"],
+    repository,
+  );
+  return refs.trim() === "";
+}
+
+/**
  * `1062` is a pull request merged into development, because the merged result
  * is what ships. `1060+1062` merges both, in that order. Anything else is a
  * branch, tag or commit.
@@ -70,19 +82,12 @@ export async function buildCandidate(ref: string): Promise<Candidate> {
   const base = await headOf("refs/heads/development");
   if (!/^\d{1,6}(\+\d{1,6})*$/.test(ref)) {
     const sha = await headOf(ref);
-    return prepare({ ref, label: ref, fork: false, base: sha, merges: [] });
+    return prepare({ ref, label: ref, fork: await isFromFork(sha), base: sha, merges: [] });
   }
   const pulls = await Promise.all(
     ref.split("+").map(async (number) => {
       const head = await headOf(`refs/pull/${number}/head`);
-      const branches = await git([
-        "for-each-ref",
-        "--format=%(refname)",
-        `--points-at=${head}`,
-        "refs/heads/",
-      ]);
-      // A head that no branch in the repository points at came from a fork.
-      return { number, head, fork: branches.trim() === "" };
+      return { number, head, fork: await isFromFork(head) };
     }),
   );
   const names = pulls.map(({ number }) => `#${number}`);
