@@ -15,10 +15,12 @@ to expect after that.
 
 `npm run gate -- 1062` downloads that pull request, builds it and runs it on your
 machine. The [README](README.md#check-a-build-of-llm-exe) says what the sandbox
-blocks. A sandbox lowers the risk and doesn't remove it: a file in your home
-folder that isn't on its list of private folders can still be read. Read the diff
-of a pull request from someone you don't know before you run the gate on it, or
-run it on a machine that holds nothing private.
+blocks. A sandbox lowers the risk and doesn't remove it. On macOS, code inside it
+can still read files outside your home folder and the environment of your other
+programs. It has no network to send them over, but they could end up in the
+gate's report on your machine. Read the diff of a pull request from someone you
+don't know before you run the gate on it, or run it on a machine that holds
+nothing private.
 
 The desk itself never runs code from a pull request.
 
