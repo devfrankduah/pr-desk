@@ -2,6 +2,7 @@
   "name": "pr-desk",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Triage desk for a pull request queue, built on llm-exe, plus a gate that proves an llm-exe build is safe to merge.",
   "type": "module",
   "engines": {
