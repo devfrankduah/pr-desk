@@ -662,6 +662,44 @@ test("A function executor without a parser returns text as it is", async () => {
   );
 });
 
+test("A plain executor says so when the answer is a tool call", async () => {
+  for (const parser of [undefined, createParser("json"), createParser("number")]) {
+    await withWire([toolCallReply], async () => {
+      const executor = createLlmExecutor({
+        llm: useLlm("openai.gpt-4.1"),
+        prompt: askName(),
+        ...(parser ? { parser } : {}),
+      });
+      const { context, message } = await failureOf(() =>
+        executor.execute({ name: "Ama" }, { functionCall: "auto", functions }),
+      );
+      assert.equal(context.reason, "unhandled_tool_call");
+      assert.equal(message.includes("get_weather"), true, message);
+      assert.equal(message.includes("createLlmFunctionExecutor"), true, message);
+    });
+  }
+});
+
+test("A plain executor keeps the text that comes with a tool call", async () => {
+  const both = openAiReply(
+    {
+      role: "assistant",
+      content: "Let me look.",
+      tool_calls: [
+        { id: "call_1", type: "function", function: { name: "get_weather", arguments: "{}" } },
+      ],
+    },
+    "tool_calls",
+  );
+  await withWire([both], async () => {
+    const executor = createLlmExecutor({ llm: useLlm("openai.gpt-4.1"), prompt: askName() });
+    assert.equal(
+      await executor.execute({ name: "Ama" }, { functionCall: "auto", functions }),
+      "Let me look.",
+    );
+  });
+});
+
 test("The deprecated OpenAI function executor returns one call", async () => {
   await withWire([toolCallReply], async () => {
     const executor = new LlmExecutorOpenAiFunctions({
