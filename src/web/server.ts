@@ -15,14 +15,17 @@ import { findPullRequest, loadSavedQueue } from "../desk/queue.ts";
 import type { LoadedQueue } from "../desk/queue.ts";
 import {
   conversationSoFar,
+  filesFor,
   loadSession,
   mergeByNumber,
   readWork,
   refreshSession,
   rememberAnswer,
+  saveQueue,
   saveSession,
   updateWork,
 } from "../desk/session.ts";
+import type { Session } from "../desk/session.ts";
 import { createReviewer } from "../desk/triage.ts";
 import type { Preparation, Triage } from "../desk/triage.ts";
 
@@ -30,7 +33,7 @@ const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 export type WebOptions = {
   loaded?: LoadedQueue;
-  sessionFile?: string;
+  dataFolder?: string;
   reportsFolder?: string;
   model?: string;
 };
@@ -143,9 +146,17 @@ export function createDeskServer(options: WebOptions = {}): Server {
   /** Reviews of pull requests that changed since are dropped, not shown. */
   const openSession = async () => {
     const { queue } = await loading;
-    const session = await loadSession(queue, options.sessionFile);
+    const session = await loadSession(queue, filesFor(queue.repo, options.dataFolder).session);
     if (session.stale) refreshSession(session, queue);
     return session;
+  };
+
+  /** The queue goes with it, for the desk's --offline. */
+  const keepSession = async (session: Session) => {
+    const { queue } = await loading;
+    const files = filesFor(queue.repo, options.dataFolder);
+    await saveSession(session, files.session);
+    await saveQueue(queue, files.queue);
   };
 
   async function queuePage() {
@@ -196,7 +207,7 @@ export function createDeskServer(options: WebOptions = {}): Server {
           { ...preparation, number, updatedAt: pullRequest.updatedAt },
         ]),
       });
-      await saveSession(session, options.sessionFile);
+      await keepSession(session);
     });
     return reviewForPage(triage, preparation);
   }
@@ -211,7 +222,7 @@ export function createDeskServer(options: WebOptions = {}): Server {
     await inTurn(async () => {
       const session = await openSession();
       rememberAnswer(session, question, reply.text);
-      await saveSession(session, options.sessionFile);
+      await keepSession(session);
     });
     return {
       answer: reply.text,

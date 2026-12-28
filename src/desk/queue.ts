@@ -142,7 +142,9 @@ function savedPullRequest(value: unknown, index: number) {
       pending: count(checks, "pending", `${where}.checks`),
     },
   };
-  return { pullRequest, diff: text(fields, "diff", where) };
+  // The copy kept for --offline has no diffs, because only paid commands read them.
+  const diff = fields.diff === undefined ? undefined : text(fields, "diff", where);
+  return { pullRequest, diff };
 }
 
 export function parseSavedQueue(value: unknown): LoadedQueue {

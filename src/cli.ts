@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { ask } from "./desk/ask.ts";
@@ -11,22 +12,21 @@ import { writeMessage } from "./desk/message.ts";
 import { chooseModel, defaultLimits, providers } from "./desk/models.ts";
 import { askPanel } from "./desk/panel.ts";
 import { explainPlan, planMerges } from "./desk/plan.ts";
-import {
-  defaultQueueFile,
-  findPullRequest,
-  loadLiveQueue,
-  loadSavedQueue,
-} from "./desk/queue.ts";
+import { defaultRepo } from "./desk/project.ts";
+import { findPullRequest, loadLiveQueue, loadSavedQueue } from "./desk/queue.ts";
+import type { LoadedQueue } from "./desk/queue.ts";
 import { loadScreenshot, readScreenshot } from "./desk/screenshot.ts";
 import {
   conversationSoFar,
-  defaultSessionFile,
+  defaultDataFolder,
+  filesFor,
   forgetConversation,
   loadSession,
   mergeByNumber,
   readWork,
   refreshSession,
   rememberAnswer,
+  saveQueue,
   saveSession,
   savedAnswer,
   updateWork,
@@ -46,7 +46,7 @@ import {
   triageView,
 } from "./desk/view.ts";
 
-const help = `PR desk: triage the open pull requests of llm-exe
+const help = `PR desk: triage the open pull requests of a GitHub repository
 
 Usage: npm run desk -- <command> [options]
 
@@ -61,8 +61,8 @@ Commands
 
 Options
   --offline           Answer from saved results. Makes no calls and costs nothing
-  --live              Read the queue from GitHub with the gh CLI, not the saved copy
-  --repo <owner/name> Repository for --live (default llm-exe/llm-exe)
+  --live              Read the queue from GitHub with the gh CLI, not the example copy
+  --repo <owner/name> Repository for --live and --offline (default ${defaultRepo})
   --queue <file>      Use another saved queue
   --model <choice>    ${providers.join(", ")}, or provider/model
   --tokens <count>    Longest reply to accept (default ${defaultLimits.maxTokens})
@@ -79,7 +79,7 @@ Exit codes: 0 done, 1 failed, 2 wrong usage, 3 nothing saved, 4 budget reached`;
 export type Io = {
   print(text: string): void;
   printError(text: string): void;
-  sessionFile: string;
+  dataFolder: string;
   today(): string;
 };
 
@@ -97,8 +97,8 @@ function parse(args: string[]) {
       options: {
         offline: { type: "boolean", default: false },
         live: { type: "boolean", default: false },
-        repo: { type: "string", default: "llm-exe/llm-exe" },
-        queue: { type: "string", default: defaultQueueFile },
+        repo: { type: "string", default: defaultRepo },
+        queue: { type: "string" },
         model: { type: "string", default: "openai" },
         tokens: { type: "string", default: String(defaultLimits.maxTokens) },
         budget: { type: "string", default: String(defaultBudget.usd) },
@@ -340,6 +340,18 @@ function exitCodeFor(code: string): number {
   return exit.failed;
 }
 
+function openQueue(options: Context["options"], io: Io): Promise<LoadedQueue> {
+  const { live, offline, repo, queue: file } = options;
+  if (live) return loadLiveQueue(repo, io.today());
+  if (file !== undefined) return loadSavedQueue(file);
+  const kept = filesFor(repo, io.dataFolder).queue;
+  if (offline && existsSync(kept)) return loadSavedQueue(kept);
+  if (repo === defaultRepo) return loadSavedQueue();
+  throw offline
+    ? nothingSaved(`queue for ${repo}`)
+    : new UsageError(`Add --live to read ${repo} from GitHub`);
+}
+
 export async function main(args: string[], io: Io): Promise<number> {
   let ledger: Ledger | undefined;
   try {
@@ -352,9 +364,8 @@ export async function main(args: string[], io: Io): Promise<number> {
     if (options.offline && options.live) {
       throw new UsageError("--offline and --live can't be used together");
     }
-    const loaded = options.live
-      ? await loadLiveQueue(options.repo, io.today())
-      : await loadSavedQueue(options.queue);
+    const loaded = await openQueue(options, io);
+    const files = filesFor(loaded.queue.repo, io.dataFolder);
     ledger = new Ledger(randomUUID().slice(0, 8), {
       ...defaultBudget,
       usd: positive(options.budget, "budget"),
@@ -365,7 +376,7 @@ export async function main(args: string[], io: Io): Promise<number> {
       model: chooseModel(options.model, limits),
       ledger,
     };
-    const session = await loadSession(loaded.queue, io.sessionFile);
+    const session = await loadSession(loaded.queue, files.session);
     if (session.stale && !options.offline) refreshSession(session, loaded.queue);
     if (session.stale) {
       io.printError("Saved results are from an older queue");
@@ -383,8 +394,9 @@ export async function main(args: string[], io: Io): Promise<number> {
       // is worth keeping before anything was paid for.
       const changed =
         ledger.report().totals.calls > 0 || options.new || command === "plan";
-      if (changed && !options.offline) {
-        await saveSession(session, io.sessionFile);
+      if (!options.offline) {
+        if (changed) await saveSession(session, files.session);
+        if (changed || options.live) await saveQueue(loaded.queue, files.queue);
       }
     }
     return exit.done;
@@ -406,7 +418,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   process.exitCode = await main(process.argv.slice(2), {
     print: (text) => console.log(text),
     printError: (text) => console.error(text),
-    sessionFile: defaultSessionFile,
+    dataFolder: defaultDataFolder,
     today: () => new Date().toISOString().slice(0, 10),
   });
 }

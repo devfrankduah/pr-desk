@@ -40,7 +40,7 @@ async function withServer(numbers: number[], work: (server: Server) => Promise<v
     await work(
       createDeskServer({
         loaded: await realQueue(numbers),
-        sessionFile: join(folder, "session.json"),
+        dataFolder: join(folder, "data"),
         reportsFolder: join(folder, "reports"),
       }),
     );
