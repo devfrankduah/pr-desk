@@ -61,6 +61,7 @@ const shorthands = {
   "openai.gpt-4o-mini": "gpt-4o-mini",
   "openai.o3": "o3",
   "openai.o4-mini": "o4-mini",
+  "anthropic.claude-fable-5-2": "claude-fable-5-2",
   "anthropic.claude-fable-5-1": "claude-fable-5-1",
   "anthropic.claude-fable-5": "claude-fable-5",
   "anthropic.claude-opus-5-5": "claude-opus-5-5",

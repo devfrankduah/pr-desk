@@ -340,6 +340,12 @@ test("callFunction runs the named function with an object", async () => {
   );
 });
 
+test("callFunction tells the model when its JSON is broken", async () => {
+  const answer: unknown = await useExecutors([lookUp()]).callFunction("lookUp", '{"id":');
+  assert.equal(typeof answer, "string");
+  assert.match(String(answer), /\(lookUp\) is not valid JSON/);
+});
+
 test(
   "callFunction parses the model's JSON arguments",
   async () => {

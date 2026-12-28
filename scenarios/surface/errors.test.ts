@@ -245,6 +245,8 @@ const triggers: Partial<Record<ErrorCodes, Trigger | string>> = {
     run: () => useExecutors([]).callFunction("missing", "{}"),
     todo: "callFunction returns the message instead of throwing",
   },
+  "callable.invalid_input":
+    "Built inside callFunction, which returns its message for the model to read",
   "callable.validation_failed":
     "Built inside validateInput, which only passes its message on",
   "template.invalid_helper_arguments": {
