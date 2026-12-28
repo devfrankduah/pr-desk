@@ -9,6 +9,7 @@ bad merge shows up here before it ships.
 | Path | What it is |
 |---|---|
 | `src/desk/` | The app. Imports only `llm-exe`, Node built-ins and its own files. |
+| `src/desk/project.ts` | What the prompts say about llm-exe, and about any other repository |
 | `src/cli.ts` | `npm run desk -- <command>` |
 | `src/web/` | Local web page over the same functions |
 | `scenarios/` | End to end checks (`node:test`), run on recorded or scripted provider replies |
@@ -23,6 +24,8 @@ bad merge shows up here before it ships.
   parameter properties, `import type` for types.
 - No `any`, no `as` casts to silence llm-exe's types. If llm-exe's types don't
   fit, that is a finding, so write it down instead of hiding it.
+- A request about llm-exe stays the same byte for byte, or its recording is made
+  again. Words for other repositories can change freely.
 - Import llm-exe only as `"llm-exe"`, never from a path inside it.
 - Assert exact values. `assert.ok(result)` proves nothing.
 - Every scenario calls `wire.assertClean()` and restores the wire in `finally`.
