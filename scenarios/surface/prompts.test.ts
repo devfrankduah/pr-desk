@@ -482,6 +482,31 @@ test("addFromHistory adds each message in order", async () => {
   );
 });
 
+// A tool result is recorded output: a page, a file, an API's answer. Braces in
+// it are part of that text, whatever the prompt's own variables are called.
+for (const [what, content] of [
+  ["a variable the input has", "Write {{name}} here"],
+  ["a variable the input lacks", "Write {{nobody}} here"],
+  ["a tag that never closes", "Open with {{#if name}}"],
+  ["a partial that doesn't exist", "Use {{> nope}}"],
+  ["triple braces", "Raw {{{name}}}"],
+  ["nothing in it", ""],
+] satisfies [string, string][]) {
+  test(`addFromHistory sends a tool result with ${what} as it was recorded`, async () => {
+    const recorded: IChatMessages = [
+      ...history.slice(3, 4),
+      { role: "function", content, name: "lookup", id: "call_1" },
+    ];
+    for (const options of [undefined, { validateInput: "strict" }] as const) {
+      await chatRenders(
+        createChatPrompt<ChatInput>(undefined, options).addFromHistory(recorded),
+        { name: "Ama" },
+        recorded,
+      );
+    }
+  });
+}
+
 test("A history placeholder puts the conversation in its place, unrendered", async () => {
   const prompt = createChatPrompt<ChatInput>("Start.")
     .addChatHistoryPlaceholder("history")
