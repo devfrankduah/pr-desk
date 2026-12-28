@@ -93,6 +93,8 @@ checkParser(
       -7,
       "U+2212 is ignored, so minus 7 is returned as 7",
     ],
+    ["a minus before the currency", "-$5.00", -5, "the sign is skipped, so minus 5 is returned as 5"],
+    ["a minus after the currency", "$-5.00", -5],
   ],
   [
     ["nothing", "", "empty_input"],
