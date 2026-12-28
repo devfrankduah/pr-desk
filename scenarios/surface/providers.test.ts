@@ -1919,11 +1919,21 @@ const roundTrips: RoundTrip[] = [
   },
 ];
 
-/** OpenAI ignores a name on a tool message, so its presence doesn't matter. */
-function withoutToolNames(messages: unknown): unknown {
+/**
+ * Leaves out what this test doesn't check: a name on a tool message, which
+ * OpenAI ignores, and the signature on a Gemini call, which has its own test.
+ */
+function comparableHistory(messages: unknown): unknown {
   if (!Array.isArray(messages)) return messages;
   return messages.map((message: unknown) => {
     const fields = asRecord(message);
+    if (Array.isArray(fields.parts)) {
+      const parts = fields.parts.map((part: unknown) => {
+        const { thoughtSignature: _signature, ...rest } = asRecord(part);
+        return rest;
+      });
+      return { ...fields, parts };
+    }
     if (fields.role !== "tool") return fields;
     const { name: _name, ...rest } = fields;
     return rest;
@@ -1953,7 +1963,7 @@ for (const row of roundTrips) {
 
       const sent = asRecord(wire.calls[1]?.body);
       assert.deepEqual(
-        withoutToolNames(sent[row.field]),
+        comparableHistory(sent[row.field]),
         row.history(toolCall.functionId),
       );
       assert.deepEqual(sent.tools, asRecord(wire.calls[0]?.body).tools);
@@ -2092,7 +2102,7 @@ test(
           .addToolMessage("28", "get_weather", "call_2");
         await llm.call(dialogue.getHistory());
         assert.deepEqual(
-          withoutToolNames(asRecord(wire.calls[1]?.body).messages),
+          comparableHistory(asRecord(wire.calls[1]?.body).messages),
           [
             { role: "user", content: "Accra and Kumasi?" },
             { role: "assistant", content: null, tool_calls: [first, second] },
