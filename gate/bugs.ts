@@ -30,7 +30,8 @@ async function listFixes(): Promise<Fix[]> {
   const query = await mustRun(
     "gh",
     ["pr", "list", "--repo", "llm-exe/llm-exe", "--state", "merged", "--limit", "300", "--search", "base:development merged:>2026-06-01 fix in:title", "--json", "number,title,mergedAt,mergeCommit,files"],
-    { cwd: root },
+    // Only gh gets the token. On your own machine it has its own login.
+    { cwd: root, env: process.env.GH_TOKEN ? { GH_TOKEN: process.env.GH_TOKEN } : {} },
   );
   const pulls = JSON.parse(query) as {
     number: number;
