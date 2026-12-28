@@ -485,6 +485,23 @@ test("A custom provider's key stays out of errors too", async () => {
   );
 });
 
+test("A password in the endpoint's URL stays out of errors too", async () => {
+  // fetch refuses such a URL, and its own message repeats all of it.
+  const llm = useLlmConfiguration(
+    createOpenAiCompatibleConfiguration({
+      key: "acme",
+      provider: "acme",
+      endpoint: "https://ama:hunter2-secret@api.acme.test/v1/chat/completions",
+      apiKeyMapping: ["acmeKey", ""],
+    }),
+  )({ model: "large", acmeKey: "acme-key", numOfAttempts: 1 });
+  await withWire([], async () => {
+    const { error, message } = await failureOf(() => llm.call("Hello"));
+    assert.equal(message.includes("api.acme.test"), true, message);
+    assertNoSecrets(error, undefined, ["hunter2-secret"]);
+  });
+});
+
 test("AWS keys passed as options stay out of errors too", async () => {
   const llm = useLlm("amazon:anthropic.chat.v1", {
     model: claudeOnBedrock,
