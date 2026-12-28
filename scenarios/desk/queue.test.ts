@@ -88,6 +88,39 @@ test("reads a live queue through gh and fetches each diff once, when asked", asy
   assert.deepEqual(ran.slice(1), [["pr", "diff", "7", "--repo", "llm-exe/llm-exe"]]);
 });
 
+const livePullRequest = (number: number) => ({
+  ...pullRequest({ number }),
+  author: { login: "sam" },
+  isDraft: false,
+  headRefName: "fix/list",
+  isCrossRepository: false,
+});
+const limitOf = (args: string[]) => Number(args[args.indexOf("--limit") + 1]);
+
+test("says so when GitHub has more pull requests than were read", async () => {
+  const gh = async (args: string[]) =>
+    JSON.stringify(Array.from({ length: limitOf(args) }, (_, index) => livePullRequest(index)));
+  const { queue } = await loadLiveQueue("a/b", "x", gh);
+  assert.deepEqual([queue.pullRequests.length, queue.partial], [100, true]);
+  // The copy kept for --offline still knows, and has no diffs to offer.
+  const kept = parseSavedQueue(JSON.parse(JSON.stringify(queue)));
+  assert.deepEqual(kept.queue, queue);
+  assert.equal(String(await rejection(kept.diffs(7))), "QueueError: No diff for #7");
+});
+
+test("reads half as many when GitHub runs out of time, and only then", async () => {
+  const limits: number[] = [];
+  const failing = (status: string) => async (args: string[]) => {
+    limits.push(limitOf(args));
+    if (limitOf(args) > 50) throw new Error(`gh pr list failed: HTTP ${status}`);
+    return JSON.stringify([livePullRequest(7)]);
+  };
+  const { queue } = await loadLiveQueue("a/b", "x", failing("504: Gateway Timeout"));
+  assert.deepEqual([limits, queue.pullRequests.length, queue.partial], [[100, 50], 1, undefined]);
+  await rejection(loadLiveQueue("a/b", "x", failing("404: Not Found")));
+  assert.deepEqual(limits, [100, 50, 100]);
+});
+
 for (const repo of ["--web", "a/b; rm -rf x", "llm-exe", "a/b/c", ""]) {
   test(`won't pass "${repo}" to gh as a repository`, async () => {
     const error = await rejection(

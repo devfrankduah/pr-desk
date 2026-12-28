@@ -177,6 +177,7 @@ export function createDeskServer(options: WebOptions = {}): Server {
     return {
       repo: queue.repo,
       takenAt: queue.takenAt,
+      partial: queue.partial,
       hasReport: gated && existsSync(join(reportsFolder, "report.html")),
       pulls: steps.map((step) => {
         const { number, title, author, draft, fork, files, additions, deletions } =

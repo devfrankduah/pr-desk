@@ -372,6 +372,9 @@ export async function main(args: string[], io: Io): Promise<number> {
       model: chooseModel(options.model, limits),
       ledger,
     };
+    if (loaded.queue.partial) {
+      io.printError(`Only the newest ${loaded.queue.pullRequests.length} open pull requests were read`);
+    }
     const session = await loadSession(loaded.queue, files.session);
     if (session.stale && !options.offline) refreshSession(session, loaded.queue);
     if (session.stale) {

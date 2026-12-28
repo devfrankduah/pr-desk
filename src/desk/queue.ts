@@ -35,6 +35,8 @@ export type Queue = {
   repo: string;
   takenAt: string;
   pullRequests: PullRequest[];
+  /** Set when only the newest open pull requests were read. */
+  partial?: true;
 };
 
 /** Resolves a diff by pull request number. Live queues fetch it on first use. */
@@ -161,6 +163,7 @@ export function parseSavedQueue(value: unknown): LoadedQueue {
       repo: repository(text(fields, "repo", "queue")),
       takenAt: text(fields, "takenAt", "queue"),
       pullRequests: saved.map(({ pullRequest }) => pullRequest),
+      ...(fields.partial === true ? { partial: true } : {}),
     },
     diffs: async (number) => {
       const diff = diffs.get(number);
@@ -196,8 +199,15 @@ const ghCli: GhRunner = async (args) => {
     });
     return stdout;
   } catch (cause) {
-    const reason = cause instanceof Error ? cause.message.trim() : String(cause);
-    throw new QueueError(`gh ${args.slice(0, 2).join(" ")} failed: ${reason}`, {
+    if (isRecord(cause) && cause.code === "ENOENT") {
+      throw new QueueError(
+        "Reading GitHub needs the gh CLI. Install it from https://cli.github.com and run: gh auth login",
+        { cause },
+      );
+    }
+    // What gh said, or why it didn't run. The message repeats the whole command.
+    const said = isRecord(cause) && typeof cause.stderr === "string" ? cause.stderr.trim() : "";
+    throw new QueueError(`gh ${args.slice(0, 2).join(" ")} failed: ${said || String(cause)}`, {
       cause,
     });
   }
@@ -270,18 +280,29 @@ export async function loadLiveQueue(
   gh: GhRunner = ghCli,
 ): Promise<LoadedQueue> {
   const repo = repository(name);
-  const printed = await gh([
-    "pr",
-    "list",
-    "--repo",
-    repo,
-    "--state",
-    "open",
-    "--limit",
-    "100",
-    "--json",
-    liveFields.join(","),
-  ]);
+  const newest = (limit: number) =>
+    gh([
+      "pr",
+      "list",
+      "--repo",
+      repo,
+      "--state",
+      "open",
+      "--limit",
+      String(limit),
+      "--json",
+      liveFields.join(","),
+    ]);
+  let limit = 100;
+  let printed: string;
+  try {
+    printed = await newest(limit);
+  } catch (error) {
+    // GitHub gives up on 100 at once when they have many files and checks.
+    if (!/HTTP 50[24]/.test(String(error))) throw error;
+    limit = 50;
+    printed = await newest(limit);
+  }
   let value: unknown;
   try {
     value = JSON.parse(printed);
@@ -291,7 +312,12 @@ export async function loadLiveQueue(
   const pullRequests = list(value, "gh result").map(livePullRequest);
   const fetched = new Map<number, Promise<string>>();
   return {
-    queue: { repo, takenAt, pullRequests },
+    queue: {
+      repo,
+      takenAt,
+      pullRequests,
+      ...(pullRequests.length === limit ? { partial: true } : {}),
+    },
     diffs: (number) => {
       const known = fetched.get(number);
       if (known) return known;

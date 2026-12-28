@@ -108,9 +108,9 @@ $("ask").addEventListener("submit", async (event) => {
 });
 
 try {
-  const { takenAt, pulls, hasReport, ...queue } = await api("/api/queue");
+  const { takenAt, partial, pulls, hasReport, ...queue } = await api("/api/queue");
   repo = queue.repo;
-  $("status").textContent = `${repo}, ${plural(pulls.length, "open pull request")}, as of ${takenAt}`;
+  $("status").textContent = `${repo}, ${partial ? "the newest " : ""}${plural(pulls.length, "open pull request")}, as of ${takenAt}`;
   $("report").hidden = !hasReport;
   $("ready").replaceChildren(...pulls.filter(({ place }) => place === "ready").map(row));
   $("hold").replaceChildren(...pulls.filter(({ place }) => place === "hold").map(row));
