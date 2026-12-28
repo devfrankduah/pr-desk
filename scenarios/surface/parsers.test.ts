@@ -368,7 +368,6 @@ checkParser(
       "keys in another alphabet",
       "名前: Ama\n年齢: 30",
       { 名前: "Ama", 年齢: "30" },
-      "the camelCase transform drops letters outside a-z, so both keys become empty and it throws duplicate_key",
     ],
   ],
   [

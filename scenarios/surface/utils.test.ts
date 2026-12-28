@@ -88,7 +88,6 @@ const parsed: [string, unknown, unknown, string?][] = [
     "a json fence after a blank line",
     '\n```json\n{"a":1}\n```',
     { a: 1 },
-    "white space before the fence shifts the cut, so valid JSON becomes {}",
   ],
   ["a value that is parsed already", { a: 1 }, { a: 1 }],
   ["broken JSON", '{"a":', {}],
@@ -194,20 +193,20 @@ for (const [label, doc, expected] of filtered) {
 
 // --------------------------------------------------- guessProviderFromModel
 
-for (const [model, provider, todo] of [
+for (const [model, provider] of [
   ["gpt-4o-mini", "openai"],
   ["GPT-6", "openai"],
   ["chatgpt-4o-latest", "openai"],
   ["o1", "openai"],
   ["o1-pro", "openai"],
   ["o3-mini", "openai"],
-  ["o3", "openai", "o3 ships as openai.o3 but is reported as unsupported"],
-  ["o4-mini", "openai", "o4-mini ships as openai.o4-mini but is reported as unsupported"],
+  ["o3", "openai"],
+  ["o4-mini", "openai"],
   ["claude-sonnet-5", "anthropic"],
   ["anthropic.claude-3-5-sonnet-20241022-v2:0", "bedrock:anthropic"],
   ["grok-4", "xai"],
-] satisfies [string, string, string?][]) {
-  test(`guessProviderFromModel knows ${model}`, { todo: todo ?? false }, () => {
+] satisfies [string, string][]) {
+  test(`guessProviderFromModel knows ${model}`, () => {
     assert.equal(utils.guessProviderFromModel({ model }), provider);
   });
 }

@@ -342,7 +342,6 @@ test("callFunction runs the named function with an object", async () => {
 
 test(
   "callFunction parses the model's JSON arguments",
-  { todo: "JSON text reaches the handler as { input: '<the JSON>' }" },
   async () => {
     const group = useExecutors([lookUp()]);
     assert.deepEqual(
@@ -419,7 +418,6 @@ test("validateFunctionInput uses the named validator", async () => {
 
 test(
   "validateFunctionInput parses the model's JSON arguments",
-  { todo: "JSON text reaches the validator as { input: '<the JSON>' }" },
   async () => {
     const group = useExecutors([sendEmail()]);
     assert.deepEqual(

@@ -602,11 +602,8 @@ const lookup = {
   functionId: "call_1",
 };
 
-const unreadable =
-  "a 200 that is no completion at all gives an empty answer or a bare TypeError, not llm.invalid_response_shape";
 const html: OddReply = {
   name: "a 200 HTML page",
-  todo: unreadable,
   reply: {
     headers: { "content-type": "text/html" },
     body: "<html>Log in to the proxy</html>",
@@ -615,13 +612,11 @@ const html: OddReply = {
 };
 const empty: OddReply = {
   name: "a 200 with an empty body",
-  todo: unreadable,
   reply: { body: "" },
   expect: "error",
 };
 const nullBody: OddReply = {
   name: "a 200 with a null body",
-  todo: unreadable,
   reply: { body: null },
   expect: "error",
 };
@@ -712,7 +707,7 @@ const oddReplies: Record<string, OddReply[]> = {
     cutJson,
     dropped,
     { name: "no usage", reply: { body: { candidates: [{ content: { parts: [{ text: "Hi" }] }, finishReason: "STOP" }] } }, expect: [hi] },
-    { name: "a null part among good ones", todo: "throws TypeError: Cannot read properties of null (reading 'text')", reply: geminiReply([null, { text: "Hi" }]), expect: [hi] },
+    { name: "a null part among good ones", reply: geminiReply([null, { text: "Hi" }]), expect: [hi] },
     { name: "an unknown part type", reply: geminiReply([{ executableCode: { language: "PYTHON", code: "1" } }, { text: "Hi" }]), expect: [hi] },
     { name: "empty parts", reply: geminiReply([]), expect: [] },
     { name: "no content", reply: { body: { candidates: [{ finishReason: "SAFETY", index: 0 }], usageMetadata: { promptTokenCount: 3, totalTokenCount: 3 } } }, expect: [] },

@@ -117,7 +117,6 @@ const triggers: Partial<Record<ErrorCodes, Trigger | string>> = {
   "llm.invalid_response_shape": {
     replies: [{ body: "<html>Sign in</html>" }],
     run: () => openAi().call("Hello"),
-    todo: "Nothing raises it: a 200 that is no completion becomes an empty answer",
   },
   "llm.invalid_jsonl_response": {
     replies: [

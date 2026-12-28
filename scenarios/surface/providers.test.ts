@@ -1974,9 +1974,6 @@ for (const row of roundTrips) {
 
 test(
   "Gemini returns the thought signature that Gemini 3 tool calls require",
-  {
-    todo: "thoughtSignature is dropped from functionCall parts, and Gemini 3 answers a history without it with a 400",
-  },
   async () => {
     const call = {
       functionCall: { name: "get_weather", args: { city: "Accra" } },
@@ -2070,9 +2067,6 @@ test("Anthropic groups parallel tool results into one user turn", async () => {
 
 test(
   "OpenAI groups parallel tool calls into one assistant turn",
-  {
-    todo: "each parallel call becomes its own assistant message, and OpenAI rejects a tool_calls message that is not followed by its results",
-  },
   async () => {
     const first = {
       id: "call_1",

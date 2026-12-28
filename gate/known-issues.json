@@ -1,10 +1,1 @@
-[
-  {
-    "check": "Every package the build imports is a declared dependency",
-    "reason": "llm-exe imports @smithy/protocol-http but doesn't list it in dependencies. Also true of 3.0.7 on npm."
-  },
-  {
-    "check": "Loads when only its declared dependencies are installed",
-    "reason": "Same missing @smithy/protocol-http dependency."
-  }
-]
+[]
