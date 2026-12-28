@@ -11,6 +11,7 @@ import {
   createParser,
   createPrompt,
   defineSchema,
+  guards,
   useLlm,
 } from "llm-exe";
 import type {
@@ -166,6 +167,20 @@ export async function toolMisuse() {
     // @ts-expect-error a tool needs a description
     { functions: [{ name: "lookUp" }] },
   );
+}
+
+/** The documented way to read a tool executor's result, without a cast. */
+export async function readsToolResult(): Promise<Answer | string[]> {
+  const result = await tools.execute({ question: "Why?" }, { functions: [] });
+  if (guards.hasFunctionCall(result)) {
+    return result.map((item) => (guards.isFunctionCall(item) ? item.name : item.type));
+  }
+  return result;
+}
+
+export async function readsToolResultByItsOtherName(): Promise<string> {
+  const result = await plainTools.execute({ question: "Why?" }, { functions: [] });
+  return guards.hasToolCall(result) ? String(result.length) : result;
 }
 
 // ------------------------------------------------- core and own executors
