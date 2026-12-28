@@ -1,28 +1,94 @@
 # PR desk
 
-PR desk works through a GitHub pull request queue: it summarizes each change,
-scores the risk, finds pull requests doing the same job, answers "what breaks
-if I merge this?" and puts the queue in a merge order. It is built on
-[llm-exe](https://github.com/llm-exe/llm-exe) and points at llm-exe's own queue.
+PR desk helps a maintainer get through a GitHub pull request queue. It
+summarizes each change, scores the risk, finds pull requests that do the same
+job, answers questions like "what breaks if I merge this?" and puts the queue in
+a merge order. It works on any public repository and starts with
+[llm-exe](https://github.com/llm-exe/llm-exe), the library it is built on.
 
-That makes it a good test of llm-exe. The gate packs a candidate build, installs
-it here the way anyone else would, and runs PR desk on it before the merge.
+The repository also holds a gate for llm-exe itself. It packs a candidate build
+of the library, installs it here the way anyone else would, and runs PR desk on
+it before the merge. If you don't maintain llm-exe, you only need the desk.
 
-## Use the desk
+## Try it for free
+
+You need Node 22.18 or newer. In a clone of this repository:
 
 ```bash
-npm run web                                  # http://localhost:4170
-npm run desk -- queue
-npm run desk -- review 1062
-npm run desk -- ask "What breaks if I merge #1062?"
-npm run desk -- plan --offline               # saved results, no calls, no cost
+npm ci
+npm run desk -- queue     # 24 llm-exe pull requests, saved on 2026-12-23
+npm run web               # the same queue in merge order, on http://localhost:4170
 ```
 
-Reviews call OpenAI. The key comes from `OPENAI_API_KEY`, in the shell or in
-`.env`, or from the command in `DESK_KEY_COMMAND`. Each run stops before it spends $0.05. Add `--live` to read the queue
-from GitHub instead of the saved copy.
+Neither command needs a key. The merge order comes from fixed rules about
+reviews, CI, drafts and conflicts, and no model is asked. `npm run web` mentions a
+missing key when it starts, because the page's Review and Ask buttons do need one.
+
+To see your own queue, install the [GitHub CLI](https://cli.github.com), run
+`gh auth login`, and name the repository:
+
+```bash
+npm run desk -- queue --live --repo owner/name
+npm run web -- --live --repo owner/name
+```
+
+The desk reads up to 100 open pull requests, newest first. When GitHub can't
+answer for that many at once, it reads 50 and says so.
+
+## Ask a model
+
+These commands call a model provider and cost money:
+
+```bash
+npm run desk -- review 1062                          # one pull request in depth
+npm run desk -- review                               # a short review of the next eight
+npm run desk -- duplicates                           # pull requests that do the same job
+npm run desk -- plan                                 # the merge order, explained
+npm run desk -- ask "What breaks if I merge #1062?"
+npm run desk -- message                              # a status message, from the plan
+```
+
+They work on the saved llm-exe queue. Add `--live --repo owner/name` to use your
+own. Each command stops before a call that could take it past $0.05, and
+`--budget` changes that. On the page the limit applies to each review and each
+question. A full review of one pull request costs well under a cent with the
+default model.
+
+Results are saved in `data/`, separately for each repository. Repeat a command
+with `--offline` to read them again without a call:
+
+```bash
+npm run desk -- plan --offline
+npm run desk -- plan --offline --repo owner/name
+```
+
+`npm run desk -- --help` lists every option, including other providers and local
+models.
+
+The desk only reads from GitHub. It never merges, comments or pushes. Titles,
+descriptions, file names and the start of each diff go to the provider you use.
+
+### Keys
+
+The default model is OpenAI's, so set `OPENAI_API_KEY`. You can set it in your
+shell, or copy `.env.example` to `.env` and put it there. Git ignores `.env`.
+Without that file Node prints ".env not found. Continuing without it.", which is
+fine.
+
+To keep the key in a password manager instead, set `DESK_KEY_COMMAND` to a
+command that prints it. The command runs in a shell with the name of the
+variable in `KEY_NAME`, and only when that variable isn't set already:
+
+```bash
+export DESK_KEY_COMMAND='pass show "api-keys/$KEY_NAME"'
+```
+
+The desk never prints a key or anything that command says.
 
 ## Check a build of llm-exe
+
+The gate only checks llm-exe. It fetches the library from GitHub, merges the pull
+request you name into `development`, and builds the result.
 
 ```bash
 npm run gate                  # development
@@ -74,7 +140,13 @@ was blind. `gate/first-pass.json` keeps it.
   `npm install ./vendor/llm-exe.tgz`.
 - **New public name:** the gate warns. Use it in a scenario, then run
   `npm run gate -- accept`.
-- **A request changed on purpose:** record that scenario again with
-  `npm run record -- scenarios/desk/recorded.test.ts`. It costs about a cent, stops
-  after `DESK_RECORD_LIMIT` calls, and deletes any file that contains a key.
+- **A request changed on purpose:** record that scenario again, as described in
+  [CONTRIBUTING.md](CONTRIBUTING.md#record-a-real-reply).
 - **A known bug got fixed:** the gate says which mark to remove.
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) covers setup, the checks to run and how to add
+a scenario. [SECURITY.md](SECURITY.md) says how to report a problem in private,
+and what to know before the gate runs someone else's code. PR desk is under the
+[MIT license](LICENSE).
