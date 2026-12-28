@@ -1,0 +1,28 @@
+name: Set up PR desk
+description: Installs Node, bubblewrap and PR desk's packages, then proves the sandbox works
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22
+
+    - name: Install bubblewrap
+      shell: bash
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -q -y --no-install-recommends bubblewrap
+        # Ubuntu 24.04 and later stop ordinary programs from making the
+        # namespaces bubblewrap is built on. This machine is deleted after the
+        # job, and the sandbox takes the permission away again inside.
+        if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        fi
+
+    - name: Install PR desk
+      shell: bash
+      run: npm ci --ignore-scripts --no-audit --no-fund
+
+    - name: Check that the sandbox holds
+      shell: bash
+      run: node --test --test-reporter=spec 'gate/**/*.test.ts'
