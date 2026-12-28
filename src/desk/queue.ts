@@ -35,6 +35,8 @@ export type Queue = {
   repo: string;
   takenAt: string;
   pullRequests: PullRequest[];
+  /** Set when only the newest open pull requests were read. */
+  partial?: true;
 };
 
 /** Resolves a diff by pull request number. Live queues fetch it on first use. */
@@ -81,6 +83,14 @@ function flag(fields: Fields, key: string, where: string): boolean {
     throw new QueueError(`${where}.${key} should be true or false`);
   }
   return value;
+}
+
+/** Goes into prompts, links and file names, so nothing else may pass. */
+function repository(name: string): string {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(name) || name.startsWith("-")) {
+    throw new QueueError(`"${name}" is not an owner/name repository`);
+  }
+  return name;
 }
 
 function reviewState(value: unknown): ReviewState {
@@ -134,7 +144,9 @@ function savedPullRequest(value: unknown, index: number) {
       pending: count(checks, "pending", `${where}.checks`),
     },
   };
-  return { pullRequest, diff: text(fields, "diff", where) };
+  // The copy kept for --offline has no diffs, because only paid commands read them.
+  const diff = fields.diff === undefined ? undefined : text(fields, "diff", where);
+  return { pullRequest, diff };
 }
 
 export function parseSavedQueue(value: unknown): LoadedQueue {
@@ -148,9 +160,10 @@ export function parseSavedQueue(value: unknown): LoadedQueue {
   }
   return {
     queue: {
-      repo: text(fields, "repo", "queue"),
+      repo: repository(text(fields, "repo", "queue")),
       takenAt: text(fields, "takenAt", "queue"),
       pullRequests: saved.map(({ pullRequest }) => pullRequest),
+      ...(fields.partial === true ? { partial: true } : {}),
     },
     diffs: async (number) => {
       const diff = diffs.get(number);
@@ -186,8 +199,15 @@ const ghCli: GhRunner = async (args) => {
     });
     return stdout;
   } catch (cause) {
-    const reason = cause instanceof Error ? cause.message.trim() : String(cause);
-    throw new QueueError(`gh ${args.slice(0, 2).join(" ")} failed: ${reason}`, {
+    if (isRecord(cause) && cause.code === "ENOENT") {
+      throw new QueueError(
+        "Reading GitHub needs the gh CLI. Install it from https://cli.github.com and run: gh auth login",
+        { cause },
+      );
+    }
+    // What gh said, or why it didn't run. The message repeats the whole command.
+    const said = isRecord(cause) && typeof cause.stderr === "string" ? cause.stderr.trim() : "";
+    throw new QueueError(`gh ${args.slice(0, 2).join(" ")} failed: ${said || String(cause)}`, {
       cause,
     });
   }
@@ -255,25 +275,34 @@ function livePullRequest(value: unknown, index: number): PullRequest {
 }
 
 export async function loadLiveQueue(
-  repo: string,
+  name: string,
   takenAt: string,
   gh: GhRunner = ghCli,
 ): Promise<LoadedQueue> {
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || repo.startsWith("-")) {
-    throw new QueueError(`"${repo}" is not an owner/name repository`);
+  const repo = repository(name);
+  const newest = (limit: number) =>
+    gh([
+      "pr",
+      "list",
+      "--repo",
+      repo,
+      "--state",
+      "open",
+      "--limit",
+      String(limit),
+      "--json",
+      liveFields.join(","),
+    ]);
+  let limit = 100;
+  let printed: string;
+  try {
+    printed = await newest(limit);
+  } catch (error) {
+    // GitHub gives up on 100 at once when they have many files and checks.
+    if (!/HTTP 50[24]/.test(String(error))) throw error;
+    limit = 50;
+    printed = await newest(limit);
   }
-  const printed = await gh([
-    "pr",
-    "list",
-    "--repo",
-    repo,
-    "--state",
-    "open",
-    "--limit",
-    "100",
-    "--json",
-    liveFields.join(","),
-  ]);
   let value: unknown;
   try {
     value = JSON.parse(printed);
@@ -283,7 +312,12 @@ export async function loadLiveQueue(
   const pullRequests = list(value, "gh result").map(livePullRequest);
   const fetched = new Map<number, Promise<string>>();
   return {
-    queue: { repo, takenAt, pullRequests },
+    queue: {
+      repo,
+      takenAt,
+      pullRequests,
+      ...(pullRequests.length === limit ? { partial: true } : {}),
+    },
     diffs: (number) => {
       const known = fetched.get(number);
       if (known) return known;

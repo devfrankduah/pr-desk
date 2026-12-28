@@ -5,32 +5,39 @@ import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { ask } from "../desk/ask.ts";
 import type { Desk } from "../desk/desk.ts";
+import { UsageError } from "../desk/errors.ts";
 import { explainFailure } from "../desk/failures.ts";
 import { Ledger } from "../desk/ledger.ts";
 import { chooseModel } from "../desk/models.ts";
 import { planMerges } from "../desk/plan.ts";
-import { findPullRequest, loadSavedQueue } from "../desk/queue.ts";
+import { defaultRepo } from "../desk/project.ts";
+import { findPullRequest, loadLiveQueue, loadSavedQueue } from "../desk/queue.ts";
 import type { LoadedQueue } from "../desk/queue.ts";
 import {
   conversationSoFar,
+  filesFor,
   loadSession,
   mergeByNumber,
   readWork,
   refreshSession,
   rememberAnswer,
+  saveQueue,
   saveSession,
   updateWork,
 } from "../desk/session.ts";
+import type { Session } from "../desk/session.ts";
 import { createReviewer } from "../desk/triage.ts";
 import type { Preparation, Triage } from "../desk/triage.ts";
+import { failureView } from "../desk/view.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 export type WebOptions = {
   loaded?: LoadedQueue;
-  sessionFile?: string;
+  dataFolder?: string;
   reportsFolder?: string;
   model?: string;
 };
@@ -143,15 +150,26 @@ export function createDeskServer(options: WebOptions = {}): Server {
   /** Reviews of pull requests that changed since are dropped, not shown. */
   const openSession = async () => {
     const { queue } = await loading;
-    const session = await loadSession(queue, options.sessionFile);
+    const session = await loadSession(queue, filesFor(queue.repo, options.dataFolder).session);
     if (session.stale) refreshSession(session, queue);
     return session;
+  };
+
+  /** The queue goes with it, for the desk's --offline. */
+  const keepSession = async (session: Session) => {
+    const { queue } = await loading;
+    const files = filesFor(queue.repo, options.dataFolder);
+    await saveSession(session, files.session);
+    await saveQueue(queue, files.queue);
   };
 
   async function queuePage() {
     const { queue } = await loading;
     const work = readWork(await openSession());
-    const gates = await readGates(reportsFolder);
+    // The gate only builds llm-exe. Its reports are named by number, and another
+    // repository can have a pull request with the same one.
+    const gated = queue.repo === defaultRepo;
+    const gates = gated ? await readGates(reportsFolder) : null;
     const { steps } = await planMerges(
       { ledger: new Ledger(randomUUID()) },
       { pullRequests: queue.pullRequests, risks: work.reviews, duplicates: work.duplicates ?? [] },
@@ -159,13 +177,15 @@ export function createDeskServer(options: WebOptions = {}): Server {
     return {
       repo: queue.repo,
       takenAt: queue.takenAt,
-      hasReport: existsSync(join(reportsFolder, "report.html")),
+      partial: queue.partial,
+      hasReport: gated && existsSync(join(reportsFolder, "report.html")),
       pulls: steps.map((step) => {
         const { number, title, author, draft, fork, files, additions, deletions } =
           findPullRequest(queue, step.number);
         const review = work.reviews.find((item) => item.number === number);
-        const gate = gates.get(number) ?? null;
-        const blocked = gate !== null && gate.verdict !== "safe";
+        // Null means the gate hasn't run, and undefined that there is no gate.
+        const gate = gates ? (gates.get(number) ?? null) : undefined;
+        const blocked = gate ? gate.verdict !== "safe" : false;
         return {
           number, title, author, draft, fork, files, additions, deletions, gate,
           place: step.verdict === "merge" && !blocked ? "ready" : "hold",
@@ -196,7 +216,7 @@ export function createDeskServer(options: WebOptions = {}): Server {
           { ...preparation, number, updatedAt: pullRequest.updatedAt },
         ]),
       });
-      await saveSession(session, options.sessionFile);
+      await keepSession(session);
     });
     return reviewForPage(triage, preparation);
   }
@@ -211,7 +231,7 @@ export function createDeskServer(options: WebOptions = {}): Server {
     await inTurn(async () => {
       const session = await openSession();
       rememberAnswer(session, question, reply.text);
-      await saveSession(session, options.sessionFile);
+      await keepSession(session);
     });
     return {
       answer: reply.text,
@@ -269,9 +289,49 @@ export function createDeskServer(options: WebOptions = {}): Server {
   });
 }
 
-if (import.meta.main) {
+const usage = `Usage: npm run web -- [options]
+
+  --live              Read the queue from GitHub with the gh CLI, not the example copy
+  --repo <owner/name> Repository for --live (default ${defaultRepo})
+  --help              Show this
+
+It answers on port 4170, or on the one in PORT.`;
+
+function readOptions() {
+  try {
+    return parseArgs({
+      options: {
+        live: { type: "boolean", default: false },
+        repo: { type: "string", default: defaultRepo },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    }).values;
+  } catch (cause) {
+    throw new UsageError(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
+
+async function start(): Promise<void> {
+  const { live, repo, help } = readOptions();
+  if (help) return console.log(usage);
+  if (!live && repo !== defaultRepo) {
+    throw new UsageError(`Add --live to read ${repo} from GitHub`);
+  }
+  const loaded = live
+    ? await loadLiveQueue(repo, new Date().toISOString().slice(0, 10))
+    : await loadSavedQueue();
   const port = Number(process.env.PORT ?? 4170);
-  createDeskServer().listen(port, "127.0.0.1", () => {
-    console.log(`PR desk is at http://localhost:${port}`);
+  createDeskServer({ loaded }).listen(port, "127.0.0.1", () => {
+    console.log(`PR desk is at http://localhost:${port}, showing ${loaded.queue.repo}`);
   });
+}
+
+if (import.meta.main) {
+  try {
+    await start();
+  } catch (error) {
+    const wrongUsage = error instanceof UsageError;
+    console.error(wrongUsage ? `${error.message}\n\n${usage}` : failureView(explainFailure(error)));
+    process.exitCode = wrongUsage ? 2 : 1;
+  }
 }

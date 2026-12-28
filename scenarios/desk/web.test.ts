@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { duplexPair } from "node:stream";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { createDeskServer } from "../../src/web/server.ts";
 import { matchesSnapshot } from "../../testing/snapshot.ts";
 import { cassette, scripted } from "../../testing/wire.ts";
-import { onWire, realQueue } from "./support.ts";
+import { onWire, pullRequest, queueOf, realQueue } from "./support.ts";
 
 type Reply = { status: number; headers: Record<string, unknown>; body: string };
 type Send = { method?: string; headers?: Record<string, string>; body?: string };
@@ -40,7 +42,7 @@ async function withServer(numbers: number[], work: (server: Server) => Promise<v
     await work(
       createDeskServer({
         loaded: await realQueue(numbers),
-        sessionFile: join(folder, "session.json"),
+        dataFolder: join(folder, "data"),
         reportsFolder: join(folder, "reports"),
       }),
     );
@@ -67,6 +69,66 @@ test("reviews a pull request and answers a question from the page", () =>
       matchesSnapshot("desk/web", { before, review: JSON.parse(review.body), reply: JSON.parse(reply.body) });
     }),
   ));
+
+test("shows gate results for llm-exe only, since another repository can use the same numbers", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "pr-desk-web-"));
+  try {
+    const reportsFolder = join(folder, "reports");
+    await mkdir(reportsFolder);
+    await writeFile(join(reportsFolder, "report.html"), "<p>");
+    await writeFile(
+      join(reportsFolder, "gate-7.json"),
+      JSON.stringify({ verdict: "blocked", stages: [{ title: "Types", checks: [{ name: "tsc", status: "fail" }] }] }),
+    );
+    const { queue, diffs } = queueOf([pullRequest(), pullRequest({ number: 8 })]);
+    const pageFor = async (repo: string) => {
+      const loaded = { queue: { ...queue, repo }, diffs };
+      const server = createDeskServer({ loaded, reportsFolder, dataFolder: join(folder, "data") });
+      const { hasReport, pulls } = JSON.parse((await send(server, "/api/queue")).body);
+      return {
+        hasReport,
+        pulls: pulls.map(({ number, gate, place }: Record<string, unknown>) => ({ number, gate, place })),
+      };
+    };
+    assert.deepEqual(await pageFor("llm-exe/llm-exe"), {
+      hasReport: true,
+      pulls: [
+        { number: 7, gate: { verdict: "blocked", problem: "Types: tsc" }, place: "hold" },
+        { number: 8, gate: null, place: "ready" },
+      ],
+    });
+    assert.deepEqual(await pageFor("tj/commander.js"), {
+      hasReport: false,
+      pulls: [
+        { number: 7, gate: undefined, place: "ready" },
+        { number: 8, gate: undefined, place: "ready" },
+      ],
+    });
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test("the page itself is about no repository in particular", () =>
+  withServer([1038], async (server) => {
+    for (const path of ["/", "/app.js"]) {
+      const { status, body } = await send(server, path);
+      assert.equal(status, 200);
+      assert.doesNotMatch(body, /llm-exe/);
+    }
+  }));
+
+for (const [args, problem] of [
+  [["--repo", "a/b"], /^Add --live to read a\/b from GitHub\n\nUsage: npm run web/],
+  [["--rep", "a/b"], /^Unknown option '--rep'.*\n\nUsage: npm run web/],
+] as const) {
+  test(`explains the mistake in "npm run web -- ${args.join(" ")}"`, () => {
+    const file = fileURLToPath(new URL("../../src/web/server.ts", import.meta.url));
+    const { status, stderr } = spawnSync(process.execPath, [file, ...args], { encoding: "utf8" });
+    assert.match(stderr, problem);
+    assert.equal(status, 2);
+  });
+}
 
 const refused: [string, string, Send, number][] = [
   ["another host name", "/api/queue", { headers: { host: "evil.test" } }, 403],

@@ -38,7 +38,7 @@ export type PanelResult = {
 /** Asks every model the same question at once. A provider that is down is
  * reported as absent and never costs the others their vote. */
 export async function askPanel(
-  { diffs, ledger }: Pick<Desk, "diffs" | "ledger">,
+  { queue, diffs, ledger }: Pick<Desk, "queue" | "diffs" | "ledger">,
   members: DeskModel[],
   pullRequest: PullRequest,
 ): Promise<PanelResult> {
@@ -50,7 +50,7 @@ export async function askPanel(
           {
             name: `panel-${member.provider}`,
             llm: ledger.meter(member),
-            prompt: panelPrompt(diffs),
+            prompt: panelPrompt({ queue, diffs }),
             // Some models wrap JSON in prose or a fence even when told not to.
             parser: createParser("json", { schema: voteSchema, match: "extract" }),
           },

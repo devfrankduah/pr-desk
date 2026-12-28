@@ -8,7 +8,8 @@ import {
 } from "llm-exe";
 import type { IChatMessages } from "llm-exe";
 import type { PlanStep } from "./plan.ts";
-import type { DiffSource, PullRequest } from "./queue.ts";
+import { projectOf } from "./project.ts";
+import type { LoadedQueue, PullRequest, Queue } from "./queue.ts";
 
 const maxBodyCharacters = 1200;
 const maxDiffCharacters = 3000;
@@ -55,14 +56,15 @@ export type ReviewInput = PullRequest & {
  * command that never shows a diff never pays for one.
  */
 function reviewPrompt<Input extends ReviewInput>(
-  diffs: DiffSource,
+  { queue, diffs }: LoadedQueue,
   question: string,
 ) {
+  const { name, what } = projectOf(queue);
   return createChatPrompt<Input>(
-    `You help the maintainer of llm-exe, a TypeScript library for calling LLMs, decide which pull requests to merge.
+    `You help the maintainer of ${name} decide which pull requests to merge.
 {{> UntrustedInput}}
 
-Reviewer focus: {{getKeyOr "focus" "what could break for people who use the library"}}`,
+Reviewer focus: {{getKeyOr "focus" "what could break for people who use the ${what}"}}`,
     {
       // Diffs and titles are full of quotes and angle brackets. Escaping them
       // would show the model code that nobody wrote.
@@ -90,63 +92,63 @@ Description:
     .addUserMessage(question);
 }
 
-export const assessmentPrompt = (diffs: DiffSource) =>
+export const assessmentPrompt = (loaded: LoadedQueue) =>
   reviewPrompt<ReviewInput & { schema: Record<string, unknown> }>(
-    diffs,
+    loaded,
     `Assess this pull request in 80 words or less.
 Reply with JSON only, matching this schema:
 {{indentJson schema}}`,
   );
 
-export const breakingPrompt = (diffs: DiffSource) =>
+export const breakingPrompt = (loaded: LoadedQueue) =>
   reviewPrompt(
-    diffs,
+    loaded,
     `Would merging this force anyone who uses the published package to change their code? Reply with one word: yes or no.`,
   );
 
-export const riskPrompt = (diffs: DiffSource) =>
+export const riskPrompt = (loaded: LoadedQueue) =>
   reviewPrompt(
-    diffs,
+    loaded,
     `How risky is this to merge, from 0 (cannot break anything) to 10 (likely to break users)? Reply with the number only.`,
   );
 
-export const kindPrompt = (diffs: DiffSource, kinds: readonly string[]) =>
+export const kindPrompt = (loaded: LoadedQueue, kinds: readonly string[]) =>
   reviewPrompt(
-    diffs,
+    loaded,
     `Which one of these describes the change best: ${kinds.join(", ")}? Reply with that word only.`,
   );
 
-export const testsPrompt = (diffs: DiffSource) =>
+export const testsPrompt = (loaded: LoadedQueue) =>
   reviewPrompt(
-    diffs,
+    loaded,
     `List up to four things to check by hand before merging. Reply with an unordered list, one short line each, and nothing else.`,
   );
 
-export const factsPrompt = (diffs: DiffSource) =>
+export const factsPrompt = (loaded: LoadedQueue) =>
   reviewPrompt(
-    diffs,
+    loaded,
     `List up to four facts a reviewer needs, one per line, written as "file name: what changed there". Use only facts you can see in the diff. Reply with those lines and nothing else.`,
   );
 
-export const releaseNotePrompt = (diffs: DiffSource) =>
+export const releaseNotePrompt = (loaded: LoadedQueue) =>
   reviewPrompt(
-    diffs,
+    loaded,
     `Fill in these three lines and reply with nothing else:
 Semver: patch, minor or major
 Needs docs: yes or no
 Release note: one sentence for the changelog`,
   );
 
-export const readFirstPrompt = (diffs: DiffSource) =>
+export const readFirstPrompt = (loaded: LoadedQueue) =>
   reviewPrompt(
-    diffs,
+    loaded,
     `Which two files should a reviewer read first? Reply with their full paths, most important first, one per line.`,
   );
 
-export const reproPrompt = (diffs: DiffSource) =>
+export const reproPrompt = (loaded: LoadedQueue) =>
   reviewPrompt(
-    diffs,
-    `Write a script of 12 lines or less that imports from "llm-exe" and prints whether this change is present. Reply with one fenced code block and nothing else.`,
+    loaded,
+    `Write a script of 12 lines or less ${projectOf(loaded.queue).script} whether this change is present. Reply with one fenced code block and nothing else.`,
   );
 
 export type PairInput = {
@@ -263,9 +265,9 @@ const placeholderUse: Record<(typeof messagePlaceholders)[number], string> = {
 
 export type MessageInput = { audience: string; ready: number; waiting: number };
 
-export const messagePrompt = () =>
+export const messagePrompt = (queue: Queue) =>
   createChatPrompt<MessageInput>(
-    `You draft short, friendly status messages between maintainers of an open source library.`,
+    `You draft short, friendly status messages between maintainers of an open source ${projectOf(queue).what}.`,
     { noEscape: true },
   ).addUserMessage(`Draft a message to {{audience}} about the pull request queue. {{ready}} {{pluralize "is|are" ready}} ready to merge and {{waiting}} {{pluralize "is|are" waiting}} waiting on something.
 
@@ -290,9 +292,9 @@ export const screenshotPrompt = (imageDataUri: string) =>
     { type: "image_url", image_url: { url: imageDataUri } },
   ]);
 
-export const panelPrompt = (diffs: DiffSource) =>
+export const panelPrompt = (loaded: LoadedQueue) =>
   reviewPrompt<ReviewInput & { schema: Record<string, unknown> }>(
-    diffs,
+    loaded,
     `Should this be merged as it is? Reply with JSON only, filled in like this:
 {{jsonSchemaExample "schema" "description"}}`,
   );

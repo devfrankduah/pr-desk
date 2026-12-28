@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   createLlmExecutor,
@@ -14,13 +14,26 @@ import type { Desk } from "./desk.ts";
 import type { Duplicate } from "./duplicates.ts";
 import { SessionError } from "./errors.ts";
 import type { PlanStep } from "./plan.ts";
+import { defaultRepo } from "./project.ts";
 import { recapPrompt } from "./prompts.ts";
 import type { Queue } from "./queue.ts";
 import type { Preparation, Triage } from "./triage.ts";
 
-export const defaultSessionFile = fileURLToPath(
-  new URL("../../data/session.json", import.meta.url),
+export const defaultDataFolder = fileURLToPath(
+  new URL("../../data", import.meta.url),
 );
+
+export type SavedFiles = { session: string; queue: string };
+
+/** Each repository has its own files, so work on one never replaces another's. */
+export function filesFor(repo: string, folder = defaultDataFolder): SavedFiles {
+  // No repository name has an @ in it, so no two can share a file.
+  const suffix = repo === defaultRepo ? "" : `-${repo.replace("/", "@")}`;
+  return {
+    session: join(folder, `session${suffix}.json`),
+    queue: join(folder, `queue${suffix}.json`),
+  };
+}
 
 export type SavedPlan = { steps: PlanStep[]; explanation: string };
 
@@ -75,7 +88,7 @@ export function newSession(queue: Queue): Session {
 
 export async function loadSession(
   queue: Queue,
-  file = defaultSessionFile,
+  file: string,
 ): Promise<Session> {
   let saved: unknown;
   try {
@@ -95,16 +108,20 @@ export async function loadSession(
   return { state, stale: state.attributes.queueTakenAt !== queue.takenAt };
 }
 
-/** Writes beside the file and renames, so a crash can't leave half a session. */
-export async function saveSession(
-  { state }: Session,
-  file = defaultSessionFile,
-): Promise<void> {
+/** Writes beside the file and renames, so a crash can't leave half a file. */
+async function writeWhole(file: string, value: unknown): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
   const draft = `${file}.${randomUUID()}`;
-  await writeFile(draft, `${JSON.stringify(state.serialize(), null, 2)}\n`);
+  await writeFile(draft, `${JSON.stringify(value, null, 2)}\n`);
   await rename(draft, file);
 }
+
+export const saveSession = ({ state }: Session, file: string): Promise<void> =>
+  writeWhole(file, state.serialize());
+
+/** The queue the saved work is about. --offline reads it back. */
+export const saveQueue = (queue: Queue, file: string): Promise<void> =>
+  writeWhole(file, queue);
 
 export function readWork({ state }: Session): Work {
   const work = state.getContextValue<unknown>(workItem);

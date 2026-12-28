@@ -37,7 +37,7 @@ await writeFile(
 let sessions = 0;
 /** One person's terminal: every command shares the same saved session. */
 function terminal() {
-  const sessionFile = join(folder, `session-${(sessions += 1)}.json`);
+  const dataFolder = join(folder, `data-${(sessions += 1)}`);
   return async (wire: Wire, ...args: string[]) => {
     const printed: string[] = [];
     const errors: string[] = [];
@@ -45,7 +45,7 @@ function terminal() {
       main([...args, "--queue", queueFile], {
         print: (text) => printed.push(text),
         printError: (text) => errors.push(text),
-        sessionFile,
+        dataFolder,
         today: () => "2026-12-23",
       }),
     );
@@ -184,13 +184,15 @@ test("leaves no half-written files behind", async () => {
   const run = terminal();
   await run(scripted([says("Fine.")]), "ask", "Is it fine?");
   assert.deepEqual(
-    (await readdir(folder)).filter((name) => !/^(queue|session-\d+)\.json$/.test(name)),
+    (await readdir(folder, { recursive: true })).filter(
+      (name) => !/^(data-\d+|(data-\d+\/)?(queue|session)\.json)$/.test(name),
+    ),
     [],
   );
 });
 
 test("prints help, and says how to get it when there is no command", async () => {
-  const io = { print: () => {}, printError: () => {}, sessionFile: "", today: () => "" };
+  const io = { print: () => {}, printError: () => {}, dataFolder: "", today: () => "" };
   assert.equal(await main(["--help"], io), 0);
   assert.equal(await main([], io), 2);
 });

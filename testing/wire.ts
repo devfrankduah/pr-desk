@@ -185,7 +185,11 @@ function recordTo(file: string): Wire {
       throw new Error("Script local model replies instead of recording them");
     }
     if (++recordedCalls > recordLimit) {
-      throw new Error(`Stopped recording after ${recordLimit} calls`);
+      // Counts as a failure, or the calls made so far would be saved as if they
+      // were the whole recording.
+      failedCalls += 1;
+      failed.push(`Stopped recording after ${recordLimit} calls. DESK_RECORD_LIMIT raises that.`);
+      throw new Error(failed.at(-1));
     }
     const response = await realFetch(input, init);
     const text = redact(await response.clone().text());

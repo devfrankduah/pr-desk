@@ -2,20 +2,21 @@
   "name": "pr-desk",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Triage desk for a pull request queue, built on llm-exe, plus a gate that proves an llm-exe build is safe to merge.",
   "type": "module",
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "desk": "node --import ./src/keys.ts src/cli.ts",
+    "desk": "node --env-file-if-exists=.env --import ./src/keys.ts src/cli.ts",
     "gate": "node gate/cli.ts",
     "bugs": "node gate/bugs.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --import ./testing/setup.ts --test --test-concurrency=4 'scenarios/**/*.test.ts'",
-    "record": "node testing/record.ts",
+    "record": "node --env-file-if-exists=.env testing/record.ts",
     "report": "node gate/report.ts",
-    "web": "node --import ./src/keys.ts src/web/server.ts"
+    "web": "node --env-file-if-exists=.env --import ./src/keys.ts src/web/server.ts"
   },
   "dependencies": {
     "llm-exe": "file:vendor/llm-exe.tgz"
