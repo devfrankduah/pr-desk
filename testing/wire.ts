@@ -30,6 +30,8 @@ export type WireReply = {
   /** Objects are sent as JSON. Strings are sent as they are. */
   body: unknown;
   delayMs?: number;
+  /** The connection closes before the body has arrived. */
+  dropped?: boolean;
 };
 
 export type Wire = {
@@ -39,7 +41,7 @@ export type Wire = {
   restore(): void;
 };
 
-type Exchange = { request: WireCall; reply: Required<Omit<WireReply, "delayMs">> };
+type Exchange = { request: WireCall; reply: Required<Omit<WireReply, "delayMs" | "dropped">> };
 type ScriptedReply = WireReply | Error | ((call: WireCall) => WireReply | Error);
 
 const cassetteDir = join(
@@ -101,8 +103,9 @@ async function toCall(
 
 function toResponse(reply: WireReply): Response {
   const isText = typeof reply.body === "string";
+  const text = isText ? (reply.body as string) : JSON.stringify(reply.body);
   return new Response(
-    isText ? (reply.body as string) : JSON.stringify(reply.body),
+    reply.dropped ? cutConnection(text) : text,
     {
       status: reply.status ?? 200,
       headers: {
@@ -111,6 +114,18 @@ function toResponse(reply: WireReply): Response {
       },
     },
   );
+}
+
+/** Half the body, then the error Node gives when a server hangs up. */
+function cutConnection(text: string): ReadableStream<Uint8Array> {
+  const bytes = new TextEncoder().encode(text);
+  return new ReadableStream({
+    pull(controller) {
+      if (controller.desiredSize === null) return;
+      controller.enqueue(bytes.slice(0, Math.ceil(bytes.length / 2)));
+      controller.error(new TypeError("terminated"));
+    },
+  });
 }
 
 /** First path where two JSON values differ, so a failure names the field. */

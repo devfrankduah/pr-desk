@@ -615,10 +615,35 @@ const nullBody: OddReply = {
   expect: "error",
 };
 
+const cutOff = "a body that can't be read is a bare SyntaxError or TypeError, without a code or a provider";
+const cutJson: OddReply = {
+  name: "a 200 whose JSON stops halfway",
+  todo: cutOff,
+  reply: {
+    headers: { "content-type": "application/json" },
+    body: '{"id":"chatcmpl-1","cho',
+  },
+  expect: "error",
+};
+const dropped: OddReply = {
+  name: "a connection that drops during the reply",
+  todo: cutOff,
+  reply: { ...openAiReply(), dropped: true },
+  expect: "error",
+};
+
+const badArguments = "arguments that aren't a JSON object become {}, so the tool runs with its defaults";
+const callWith = (args: string): WireReply =>
+  chat({ content: null, tool_calls: [{ ...goodCall, function: { name: "lookup", arguments: args } }] });
+
 const openAiFamilyReplies: OddReply[] = [
     html,
     empty,
     nullBody,
+    cutJson,
+    dropped,
+    { name: "a tool call whose arguments stop halfway", todo: badArguments, reply: callWith('{"id":1,"na'), expect: "error" },
+    { name: "a tool call whose arguments are a list", todo: badArguments, reply: callWith("[1]"), expect: "error" },
     { name: "no usage", reply: chat({ content: "Hi" }, { usage: undefined }), expect: [hi] },
     { name: "null usage", reply: chat({ content: "Hi" }, { usage: null }), expect: [hi] },
     { name: "null token details", reply: chat({ content: "Hi" }, { usage: { ...usage, prompt_tokens_details: null } }), expect: [hi] },
@@ -657,6 +682,8 @@ const oddReplies: Record<string, OddReply[]> = {
     html,
     empty,
     nullBody,
+    cutJson,
+    dropped,
     { name: "no usage", reply: claudeContent([claudeText], { usage: undefined }), expect: [hi] },
     { name: "null usage", reply: claudeContent([claudeText], { usage: null }), expect: [hi] },
     { name: "null cache counters", reply: claudeContent([claudeText], { usage: { input_tokens: 3, output_tokens: 2, cache_read_input_tokens: null, cache_creation_input_tokens: null, cache_creation: null } }), expect: [hi] },
@@ -671,6 +698,8 @@ const oddReplies: Record<string, OddReply[]> = {
     html,
     empty,
     nullBody,
+    cutJson,
+    dropped,
     { name: "no usage", reply: { body: { candidates: [{ content: { parts: [{ text: "Hi" }] }, finishReason: "STOP" }] } }, expect: [hi] },
     { name: "a null part among good ones", todo: "throws TypeError: Cannot read properties of null (reading 'text')", reply: geminiReply([null, { text: "Hi" }]), expect: [hi] },
     { name: "an unknown part type", reply: geminiReply([{ executableCode: { language: "PYTHON", code: "1" } }, { text: "Hi" }]), expect: [hi] },
@@ -683,18 +712,24 @@ const oddReplies: Record<string, OddReply[]> = {
     // Ollama's own format is text, so these reach its line parser.
     { name: html.name, reply: html.reply, expect: "error" },
     { name: empty.name, reply: empty.reply, expect: "error" },
+    dropped,
+    { name: "a 200 that holds a JSON error", todo: "throws TypeError: jsonl.trim is not a function", reply: { body: { error: "model not found" } }, expect: "error" },
     { name: "blank lines between chunks", reply: { headers: { "content-type": "application/x-ndjson" }, body: `\n${String(ollamaReply().body).replaceAll("\n", "\n\n")}\n\n` }, expect: [hi] },
     { name: "a chunk without a message", reply: { headers: { "content-type": "application/x-ndjson" }, body: `{"model":"m","created_at":"t","done":false}\n${String(ollamaReply().body)}` }, expect: [hi] },
     { name: "a stream cut in the middle of a line", reply: { headers: { "content-type": "application/x-ndjson" }, body: String(ollamaReply().body).slice(0, -20) }, expect: "error" },
   ],
   "Bedrock Anthropic": [
     empty,
+    cutJson,
+    dropped,
     { name: "a null block among good ones", reply: claudeContent([null, claudeText]), expect: [hi] },
     { name: "null content", reply: claudeContent(null), expect: [] },
   ],
   "Bedrock Meta": [
     empty,
     nullBody,
+    cutJson,
+    dropped,
     { name: "no token counts", reply: { body: { generation: "Hi", stop_reason: "stop" } }, expect: [hi] },
     { name: "null token counts", reply: { body: { generation: "Hi", stop_reason: "stop", prompt_token_count: null, generation_token_count: null } }, expect: [hi] },
   ],
