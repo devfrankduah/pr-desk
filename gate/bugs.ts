@@ -47,17 +47,30 @@ async function listFixes(): Promise<Fix[]> {
     .map(({ number, title, mergedAt, mergeCommit }) => ({ number, title, mergedAt, commit: mergeCommit.oid }));
 }
 
+/** One copy of llm-exe and of the app, for one worker to break and check. */
+type Lane = { app: string; source: string; repository: string };
+
+/**
+ * Names the repository on every call. Building runs llm-exe's packages in the
+ * source folder, and git would obey any settings they left in a .git there.
+ */
+const inLane = ({ source, repository }: Lane, args: string[]) => [
+  `--git-dir=${repository}`,
+  `--work-tree=${source}`,
+  ...args,
+];
+
 /** Puts one bug back. False when later work changed the same lines. */
-async function undo(fix: Fix, source: string): Promise<boolean> {
-  const git = (args: string[]) => mustRun("git", args, { cwd: source });
+async function undo(fix: Fix, lane: Lane): Promise<boolean> {
+  const git = (args: string[]) => mustRun("git", inLane(lane, args), { cwd: lane.source });
   await git(["reset", "-q", "--hard"]);
   const patch = spawnSync(
     "git",
     [`--git-dir=${mirror}`, "diff", `${fix.commit}^1`, fix.commit, "--", "src", ":(exclude)*.test.ts"],
     { encoding: "utf8", maxBuffer: 100_000_000 },
   ).stdout;
-  const applied = spawnSync("git", ["apply", "-R", "--3way", "-"], {
-    cwd: source,
+  const applied = spawnSync("git", inLane(lane, ["apply", "-R", "--3way", "-"]), {
+    cwd: lane.source,
     input: patch,
   });
   if (applied.status === 0) return true;
@@ -98,7 +111,7 @@ const fixes = (await listFixes())
   .filter((_, index) => index % parts === part - 1);
 
 const lanes = await Promise.all(
-  Array.from({ length: workers }, async (_, index) => {
+  Array.from({ length: workers }, async (_, index): Promise<Lane> => {
     const home = join(cacheDir, `lane-${index}`);
     await rm(home, { recursive: true, force: true });
     await mkdir(home, { recursive: true });
@@ -108,12 +121,12 @@ const lanes = await Promise.all(
     await mustRun("cp", ["-cR", base.source, join(home, "source")], { cwd: root });
     // The copied .git file still points at the original worktree. Give each
     // lane a repository of its own, borrowing objects from the mirror.
-    const source = join(home, "source");
-    await rm(join(source, ".git"));
-    await mustRun("git", ["init", "-q"], { cwd: source });
-    await writeFile(join(source, ".git/objects/info/alternates"), `${join(mirror, "objects")}\n`);
-    await mustRun("git", ["reset", "-q", base.sha.length < 40 ? (await mustRun("git", [`--git-dir=${mirror}`, "rev-parse", base.sha], { cwd: root })).trim() : base.sha], { cwd: source });
-    return { app: join(home, "app"), source };
+    const lane = { app: join(home, "app"), source: join(home, "source"), repository: join(home, "repository") };
+    await rm(join(lane.source, ".git"));
+    await mustRun("git", ["init", "-q", "--bare", lane.repository], { cwd: home });
+    await writeFile(join(lane.repository, "objects/info/alternates"), `${join(mirror, "objects")}\n`);
+    await mustRun("git", inLane(lane, ["reset", "-q", base.sha.length < 40 ? (await mustRun("git", [`--git-dir=${mirror}`, "rev-parse", base.sha], { cwd: root })).trim() : base.sha]), { cwd: lane.source });
+    return lane;
   }),
 );
 
@@ -129,7 +142,7 @@ if (controlFailures.length > 0) {
 const fresh = await pool(fixes, workers, async (fix, slot): Promise<BugResult> => {
   const lane = lanes[slot];
   if (!lane) throw new Error(`No lane ${slot}`);
-  if (!(await undo(fix, lane.source))) return { ...fix, outcome: "overlaps", catches: [] };
+  if (!(await undo(fix, lane))) return { ...fix, outcome: "overlaps", catches: [] };
   const built = await run("npm", ["run", "-s", "build:package"], { cwd: lane.source, untrusted: { writes: [lane.source] } });
   if (!built.ok) return { ...fix, outcome: "no build", catches: [] };
   await cp(join(lane.source, "dist"), join(lane.app, "node_modules/llm-exe/dist"), { recursive: true });
