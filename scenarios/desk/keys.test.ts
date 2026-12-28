@@ -99,7 +99,7 @@ async function record(folder: string, scenario: string, env: Record<string, stri
     ["testing/record.ts", "probe.test.ts"],
     { cwd: folder, encoding: "utf8", env: { ...quiet, ...env } },
   );
-  return { status, printed: stdout + stderr, fixtures: await readdir(join(folder, "fixtures")) };
+  return { status, printed: stdout + stderr, fixtures: await readdir(join(folder, "fixtures"), { recursive: true }) };
 }
 
 test("the recorder deletes a fixture with a key in it, and never prints the key", () =>
@@ -127,6 +127,36 @@ test("keys", () => {
     assert.equal(status, 0, printed);
     assert.deepEqual(fixtures, ["clean.json"]);
     assert.ok(printed.includes(missingKeys(["ANTHROPIC_API_KEY", "GEMINI_API_KEY", "XAI_API_KEY", "DEEPSEEK_API_KEY"], {})));
+  }));
+
+test("the recorder saves nothing from a scenario that reaches the call limit", () =>
+  inFolder(async (folder) => {
+    // Answers in place of every provider, so this can't reach one.
+    await writeFile(join(folder, "offline.mjs"), `globalThis.fetch = async () => new Response("{}");`);
+    const scenario = `
+import { test } from "node:test";
+import { matchesSnapshot } from "./testing/snapshot.ts";
+import { cassette } from "./testing/wire.ts";
+for (const [name, calls] of [["short", 1], ["long", 2]]) test(name, async () => {
+  const wire = cassette(name);
+  try {
+    for (let call = 0; call < calls; call += 1) await fetch("https://provider.test").catch(() => {});
+    matchesSnapshot(name, "done");
+    wire.assertClean();
+  } finally {
+    wire.restore();
+  }
+});`;
+    const { status, printed, fixtures } = await record(folder, scenario, {
+      OPENAI_API_KEY: "mine-0000",
+      DESK_RECORD_LIMIT: "2",
+      NODE_OPTIONS: `--import ${join(folder, "offline.mjs")}`,
+    });
+    assert.equal(status, 1);
+    assert.match(printed, /Stopped recording after 2 calls\. DESK_RECORD_LIMIT raises that\./);
+    assert.deepEqual(fixtures.sort(), [
+      "cassettes", "cassettes/short.json", "clean.json", "expected", "expected/short.json",
+    ]);
   }));
 
 test("the recorder stops without any key", () =>
