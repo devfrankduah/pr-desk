@@ -496,8 +496,36 @@ test("Only a state item can be added to the context", async () => {
     state.createContextItem({ key: "userIntent", value: "unknown" }),
   );
   assert.equal(error instanceof Error, true);
-  assert.deepEqual(state.context, {});
+  assert.deepEqual(Object.keys(state.context), []);
 });
+
+// Names can come from users, and every plain object already has these.
+const nameTodo = "the records are plain objects, so a name on Object.prototype looks taken";
+for (const name of ["constructor", "toString", "hasOwnProperty"]) {
+  test(`${name} is a dialogue name like any other`, { todo: nameTodo }, () => {
+    const state = createState();
+    assert.throws(() => state.getDialogue(name));
+    state.useDialogue(name).setUserMessage("Hi");
+    const restored = createStateFrom(JSON.parse(JSON.stringify(state.serialize())));
+    assert.deepEqual(restored.getDialogue(name).getHistory(), [
+      { role: "user", content: "Hi" },
+    ]);
+  });
+
+  test(`${name} is a context key like any other`, { todo: nameTodo }, () => {
+    const state = createState();
+    assert.equal(state.getContextValue(name), undefined);
+    state.createContextItem(createStateItem(name, "booking"));
+    const restored = createStateFrom(JSON.parse(JSON.stringify(state.serialize())));
+    assert.equal(restored.getContextValue(name), "booking");
+  });
+
+  test(`${name} is an attribute like any other`, () => {
+    const state = createState();
+    state.setAttribute(name, 1);
+    assert.equal(createStateFrom(JSON.parse(JSON.stringify(state.serialize()))).attributes[name], 1);
+  });
+}
 
 test("Attributes can be set, changed, deleted and cleared", () => {
   const state = createState();
@@ -524,7 +552,7 @@ test("Two states share nothing", () => {
   first.setAttribute("turns", 1);
   first.createContextItem(createStateItem("userIntent", "unknown"));
   assert.deepEqual(second.serialize(), createState().serialize());
-  assert.deepEqual(second.dialogues, {});
+  assert.deepEqual(Object.keys(second.dialogues), []);
 });
 
 const busyState = () => {
