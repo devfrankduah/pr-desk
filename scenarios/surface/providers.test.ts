@@ -2066,9 +2066,12 @@ test("Anthropic groups parallel tool results into one user turn", async () => {
   ]);
 });
 
-test(
-  "OpenAI groups parallel tool calls into one assistant turn",
-  async () => {
+for (const [name, make] of [
+  ["OpenAI", openAi],
+  ["xAI", () => useLlm("xai.grok-4.7")],
+  ["DeepSeek", () => useLlm("deepseek.flash")],
+] satisfies [string, () => BaseLlm][]) {
+  test(`${name} gets parallel tool calls in one assistant turn`, async () => {
     const first = {
       id: "call_1",
       type: "function",
@@ -2088,7 +2091,7 @@ test(
         openAiAnswer,
       ],
       async (wire) => {
-        const llm = openAi();
+        const llm = make();
         const reply = await llm.call("Accra and Kumasi?");
         const dialogue = createDialogue("weather")
           .addUserMessage("Accra and Kumasi?")
@@ -2107,8 +2110,50 @@ test(
         );
       },
     );
-  },
-);
+  });
+}
+
+test("Gemini gets the documented placeholder for a call saved without a signature", async () => {
+  const saved = createDialogue("weather")
+    .addUserMessage("Accra and Kumasi?")
+    .addToolCallMessage({ id: "a", name: "get_weather", arguments: '{"city":"Accra"}' })
+    .addToolCallMessage({ id: "b", name: "get_weather", arguments: '{"city":"Kumasi"}' })
+    .addToolMessage("31", "get_weather", "a")
+    .addToolMessage("28", "get_weather", "b");
+  const { body } = await exchange(gemini(), geminiReply(), saved.getHistory());
+  const contents = body.contents;
+  const parts = asRecord(Array.isArray(contents) ? contents[1] : contents).parts;
+  // Google checks the first call of a step and ignores the others.
+  assert.deepEqual(
+    Array.isArray(parts) && parts.map((part: unknown) => asRecord(part).thoughtSignature),
+    ["skip_thought_signature_validator", undefined],
+  );
+});
+
+test("A Gemini signature is not sent to another provider", async () => {
+  await withWire(
+    [
+      geminiReply([
+        { functionCall: { name: "get_weather", args: { city: "Accra" } }, thoughtSignature: "c2lnbmF0dXJl" },
+      ]),
+      openAiAnswer,
+      anthropicAnswer,
+    ],
+    async (wire) => {
+      const dialogue = createDialogue("weather")
+        .addUserMessage("Weather in Accra?")
+        .addFromOutput(await gemini().call("Weather in Accra?"));
+      const call = dialogue.getHistory()[1];
+      const id = call?.role === "function_call" ? call.function_call.id : undefined;
+      dialogue.addToolMessage("31", "get_weather", id ?? assert.fail("no id"));
+      await openAi().call(dialogue.getHistory());
+      await claude().call(dialogue.getHistory());
+      for (const { body } of wire.calls.slice(1)) {
+        assert.equal(/signature|c2lnbmF0dXJl/i.test(JSON.stringify(body)), false);
+      }
+    },
+  );
+});
 
 // ------------------------------------------------------ mock, custom, metadata
 
