@@ -1,0 +1,72 @@
+name: Gate
+run-name: Gate ${{ inputs.refs }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      refs:
+        description: "What to check: development, 1062, 1060+1062, v3.0.7, or several separated by spaces"
+        required: true
+        default: development
+      quick:
+        description: Skip llm-exe's own tests
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ inputs.refs }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    # About two minutes for each thing to check, after two to set up.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+
+      - name: Run the gate
+        env:
+          REFS: ${{ inputs.refs }}
+          QUICK: ${{ inputs.quick }}
+        run: |
+          read -r -a refs <<< "$REFS"
+          for ref in "${refs[@]}"; do
+            if [[ ! $ref =~ ^[0-9A-Za-z][0-9A-Za-z._/+-]*$ || $ref == accept ]]; then
+              printf 'The gate checks pull requests, branches, tags and commits, not %q\n' "$ref"
+              exit 1
+            fi
+          done
+          options=()
+          if [[ $QUICK == true ]]; then options+=(--quick); fi
+
+          # A check's name or error can hold a line that GitHub reads as a
+          # command to the runner. Nothing printed in between counts as one.
+          resume=$(uuidgen)
+          echo "::stop-commands::$resume"
+          result=0
+          npm run gate -- "${options[@]}" "${refs[@]}" || result=$?
+          echo "::$resume::"
+          exit "$result"
+
+      - name: Write the summary
+        if: ${{ !cancelled() }}
+        run: node gate/summary.ts >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: gate-reports
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 14
