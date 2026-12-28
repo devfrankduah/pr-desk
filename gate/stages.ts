@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { npmDownload } from "./candidate.ts";
 import type { Candidate } from "./candidate.ts";
 import { readCoverage } from "./coverage.ts";
 import { root, run } from "./process.ts";
@@ -166,9 +167,7 @@ async function strictInstallCheck(candidate: Candidate): Promise<Check> {
   try {
     await writeFile(join(folder, "package.json"), JSON.stringify({ name: "strict", version: "1.0.0", private: true }));
     const installed = await run(
-      "npm",
-      ["install", candidate.tarball, "--install-strategy=linked", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline", "--loglevel=error"],
-      { cwd: folder },
+      ...npmDownload(folder, ["install", candidate.tarball, "--install-strategy=linked"], "npm-app"),
     );
     if (!installed.ok) return { name, status: "fail", detail: installed.output.slice(-800) };
     const loaded = await run(

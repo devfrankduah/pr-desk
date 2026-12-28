@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { npmDownload } from "./candidate.ts";
 import { cacheDir, root, run, sandboxProblem } from "./process.ts";
 import type { Box } from "./process.ts";
 
@@ -140,4 +141,54 @@ test("it can't reach macOS system services", { skip: skip || process.platform !=
 test("it can't stop programs outside the box", { skip }, async () => {
   const { ok } = await node(`process.kill(Number(process.argv[1]), 0)`, [String(process.pid)], box());
   assert.equal(ok, false);
+});
+
+/** A checkout that npm accepts, with one dependency that git has to fetch. */
+async function checkout(name: string, dependencies: Record<string, string>): Promise<string> {
+  const folder = join(own, name);
+  await mkdir(folder);
+  const main = { name, version: "1.0.0", dependencies };
+  const fetched = Object.entries(dependencies).map(([dependency, url]) => [
+    `node_modules/${dependency}`,
+    { version: "1.0.0", resolved: `${url}#${"0".repeat(40)}` },
+  ]);
+  await writeFile(join(folder, "package.json"), JSON.stringify(main));
+  await writeFile(
+    join(folder, "package-lock.json"),
+    JSON.stringify({ name, version: "1.0.0", lockfileVersion: 3, packages: { "": main, ...Object.fromEntries(fetched) } }),
+  );
+  return folder;
+}
+
+test("npm ci can't empty a folder that a committed node_modules link points to", { skip }, async () => {
+  const folder = await checkout("linked", {});
+  const link = join(folder, "node_modules");
+  const [command, args, options] = npmDownload(folder, ["ci"], "npm-source");
+
+  await writeFile(join(outside, "note.txt"), "");
+  await symlink(outside, link);
+  await run(command, args, { ...options, untrusted: undefined });
+  assert.equal(existsSync(join(outside, "note.txt")), false, "npm should empty it outside the box");
+
+  await rm(link, { force: true });
+  await symlink(home, link);
+  await run(command, args, options);
+  assert.equal(await readFile(secret, "utf8"), "fake-secret");
+});
+
+test("npm doesn't run a program that a candidate's .npmrc names", { skip }, async () => {
+  const folder = await checkout("npmrc", { fetched: "git+https://localhost:1/fetched.git" });
+  const program = join(folder, "program.sh");
+  const ran = join(folder, "ran");
+  await writeFile(program, `#!/bin/sh\ntouch ${JSON.stringify(ran)}\nexit 1\n`, { mode: 0o755 });
+  await writeFile(join(folder, ".npmrc"), `git=${program}\n`);
+
+  const [command, args, options] = npmDownload(folder, ["ci"], "npm-source");
+  const withoutTheFlag = args.filter((arg) => !arg.startsWith("--git="));
+  await run(command, withoutTheFlag, options);
+  assert.equal(existsSync(ran), true, "npm should run it when the setting is left alone");
+  await rm(ran);
+
+  assert.equal((await run(command, args, options)).ok, false);
+  assert.equal(existsSync(ran), false);
 });

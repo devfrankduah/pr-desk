@@ -141,15 +141,37 @@ async function prepare(plan: {
       throw new MergeConflict(`#${number} has conflicts:\n${result.output.trim()}`);
     }
   }
-  // Install scripts stay off: this step has network access.
-  await mustRun(
-    "npm",
-    ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline", "--loglevel=error"],
-    { cwd: candidate.source },
-  );
+  await mustRun(...npmDownload(candidate.source, ["ci"], "npm-source"));
   await pack(candidate.source, home, candidate.mappedDist);
   await writeFile(join(home, "ready"), "");
   return candidate;
+}
+
+/**
+ * An npm command that needs the network, which therefore has to run none of the
+ * candidate's code. Install scripts are off, and so is the .npmrc setting that
+ * names the program to use as git. It is boxed all the same, because `npm ci`
+ * empties whatever folder a committed node_modules link points to.
+ *
+ * A pull request's .npmrc can also send downloads through its own server. The
+ * lockfile catches that in `npm ci`, but PR desk's own install has no lockfile,
+ * so the two never share a cache.
+ */
+export function npmDownload(
+  folder: string,
+  args: string[],
+  cache: "npm-source" | "npm-app",
+): Parameters<typeof run> {
+  const cacheFolder = join(cacheDir, cache);
+  return [
+    "npm",
+    [...args, "--ignore-scripts", "--git=git", "--no-audit", "--no-fund", "--prefer-offline", "--loglevel=error"],
+    {
+      cwd: folder,
+      env: { npm_config_cache: cacheFolder },
+      untrusted: { writes: [folder, cacheFolder], network: true },
+    },
+  ];
 }
 
 /**
@@ -201,10 +223,6 @@ export async function installApp(
   ) as { dependencies: Record<string, string> };
   manifest.dependencies["llm-exe"] = `file:${candidate.tarball}`;
   await writeFile(join(app, "package.json"), JSON.stringify(manifest, null, 2));
-  await mustRun(
-    "npm",
-    ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline", "--no-package-lock", "--loglevel=error"],
-    { cwd: app },
-  );
+  await mustRun(...npmDownload(app, ["install", "--no-package-lock"], "npm-app"));
   return app;
 }
