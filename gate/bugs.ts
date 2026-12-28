@@ -116,9 +116,10 @@ const lanes = await Promise.all(
     await rm(home, { recursive: true, force: true });
     await mkdir(home, { recursive: true });
     await mustRun("git", [`--git-dir=${mirror}`, "worktree", "prune"], { cwd: root });
-    // Copy on write, so a full node_modules costs no time and no disk.
-    await mustRun("cp", ["-cR", installed, join(home, "app")], { cwd: root });
-    await mustRun("cp", ["-cR", base.source, join(home, "source")], { cwd: root });
+    // Copy on write where the disk can, so a full node_modules costs no time.
+    const copy = process.platform === "darwin" ? ["-cR"] : ["-R", "--reflink=auto"];
+    await mustRun("cp", [...copy, installed, join(home, "app")], { cwd: root });
+    await mustRun("cp", [...copy, base.source, join(home, "source")], { cwd: root });
     // The copied .git file still points at the original worktree. Give each
     // lane a repository of its own, borrowing objects from the mirror.
     const lane = { app: join(home, "app"), source: join(home, "source"), repository: join(home, "repository") };
