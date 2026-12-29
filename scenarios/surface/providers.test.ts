@@ -1258,6 +1258,49 @@ test("Anthropic allows a forced tool call under adaptive thinking", async () => 
   assert.deepEqual(body.thinking, { type: "adaptive" });
 });
 
+// https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools#forcing-tool-use
+for (const [name, make] of [
+  ["Opus 5.5", () => useLlm("anthropic.claude-opus-5-5")],
+  ["Sonnet 5.5", () => useLlm("anthropic.claude-sonnet-5-5")],
+  ["Fable 5.1", () => useLlm("anthropic.claude-fable-5-1")],
+  ["Fable 5.2", () => useLlm("anthropic.claude-fable-5-2")],
+  ["Opus 5.6 by its id", () => useLlm("anthropic.chat.v1", { model: "claude-opus-5-6" })],
+  [
+    "Opus 5.5 on Bedrock",
+    () => useLlm("amazon:anthropic.chat.v1", { model: "us.anthropic.claude-opus-5-5-v1:0" }),
+  ],
+] satisfies [string, () => BaseLlm][]) {
+  for (const functionCall of ["any", { name: "get_weather" }] satisfies CallOptions["functionCall"][]) {
+    const choice = functionCall === "any" ? "any tool" : "a named tool";
+    test(
+      `${name} can't be forced to call ${choice}, and nothing is sent`,
+      { todo: "the request is sent, and Anthropic answers it with a 400" },
+      () =>
+        withWire([], async () => {
+          const { code } = await failureOf(() =>
+            make().call("Hello", { functions: tools, functionCall }),
+          );
+          assert.equal(code, "configuration.incompatible_options");
+        }),
+    );
+  }
+}
+
+for (const [name, make] of [
+  ["Opus 5", () => useLlm("anthropic.claude-opus-5")],
+  ["Sonnet 5", () => useLlm("anthropic.claude-sonnet-5")],
+  ["Fable 5", () => useLlm("anthropic.claude-fable-5")],
+  ["Haiku 5.5", () => useLlm("anthropic.claude-haiku-5-5")],
+] satisfies [string, () => BaseLlm][]) {
+  test(`${name} can still be forced to call a tool`, async () => {
+    const { body } = await exchange(make(), anthropicReply(), "Hello", {
+      functions: tools,
+      functionCall: { name: "get_weather" },
+    });
+    assert.deepEqual(body.tool_choice, { type: "tool", name: "get_weather" });
+  });
+}
+
 test("A tool definition is not changed by any provider", async () => {
   const definition = [
     {
