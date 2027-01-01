@@ -103,7 +103,7 @@ npm run report                # reports/report.html, once development has been c
 | Stage | What fails it |
 |---|---|
 | Build and install | Conflicts with development, or a build, pack or install error |
-| Package | Stray files, a missing dependency, `import` and `require` differing, types broken for a module setting or an older project |
+| Package | Stray files, a missing dependency, `import` and `require` differing, a command that prints the wrong version, types broken for a module setting or an older project |
 | Types | PR desk no longer compiles against the published types |
 | Public API | A public name disappeared, or nothing here uses an accepted one |
 | llm-exe's own tests | Any of them |

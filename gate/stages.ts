@@ -3,6 +3,8 @@ import { existsSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { entryPoints, isPublishedFile, moduleFiles } from "./build.ts";
+import type { Manifest } from "./build.ts";
 import { npmDownload } from "./candidate.ts";
 import type { Candidate } from "./candidate.ts";
 import { readCoverage } from "./coverage.ts";
@@ -96,6 +98,28 @@ const tsc = (app: string, args: string[]) =>
     untrusted: { writes: [] },
   });
 
+const compareModuleKinds = `import(process.argv[1]).then((esm) => { const cjs = require(process.argv[1]); console.log(JSON.stringify([Object.keys(esm).filter((k) => k !== "default" && k !== "module.exports").sort(), Object.keys(cjs).sort()])) })`;
+
+/**
+ * Commands run through the link npm makes in node_modules/.bin. A command that
+ * looks for files next to that link finds the project's own instead.
+ */
+export async function commandChecks({ bin = {}, version }: Manifest, app: string): Promise<Check[]> {
+  return Promise.all(
+    Object.keys(bin).map(async (command): Promise<Check> => {
+      const { ok, output } = await run("node", [join(app, "node_modules/.bin", command), "--version"], {
+        cwd: app,
+        untrusted: { writes: [] },
+      });
+      return {
+        name: `The ${command} command prints its own version`,
+        status: ok && output.trim() === version ? "pass" : "fail",
+        detail: `${output.trim().slice(-800) || "nothing"}, and the package is ${version}`,
+      };
+    }),
+  );
+}
+
 /** What someone gets from `npm install llm-exe`. */
 export async function packageStage(candidate: Candidate, app: string) {
   const installed = join(app, "node_modules/llm-exe");
@@ -106,38 +130,39 @@ export async function packageStage(candidate: Candidate, app: string) {
     .trim()
     .split("\n")
     .map((file) => file.replace(/^package\//, ""))
-    .filter((file) => !/^(dist\/index\.(js|mjs|d\.ts|d\.mts)|package\.json|readme\.md|license)$/i.test(file));
+    .filter((file) => !isPublishedFile(file));
   checks.push({
     name: "Tarball holds only the build, readme and license",
     status: strays.length === 0 ? "pass" : "fail",
     detail: strays.join(", "),
   });
 
-  const loaded = await run(
-    "node",
-    ["-e", `import("llm-exe").then((esm) => { const cjs = require("llm-exe"); console.log(JSON.stringify([Object.keys(esm).filter((k) => k !== "default" && k !== "module.exports").sort(), Object.keys(cjs).sort()])) })`],
-    { cwd: app, untrusted: { writes: [] } },
-  );
-  if (loaded.ok) {
-    const [esm, cjs] = JSON.parse(loaded.output) as [string[], string[]];
-    checks.push({
-      name: "import and require expose the same API",
-      status: esm.join() === cjs.join() ? "pass" : "fail",
-      detail: `${esm.length} with import, ${cjs.length} with require`,
-    });
-  } else {
-    checks.push({
-      name: "The package loads with import and require",
-      status: "fail",
-      detail: loaded.output.slice(-800),
-    });
+  const manifest = JSON.parse(await readFile(join(installed, "package.json"), "utf8")) as Manifest;
+  const entries = entryPoints(manifest);
+  for (const entry of entries) {
+    const named = entry === "llm-exe" ? "" : ` from ${entry}`;
+    const loaded = await run("node", ["-e", compareModuleKinds, entry], { cwd: app, untrusted: { writes: [] } });
+    if (loaded.ok) {
+      const [esm, cjs] = JSON.parse(loaded.output) as [string[], string[]];
+      checks.push({
+        name: `import and require expose the same API${named}`,
+        status: esm.join() === cjs.join() ? "pass" : "fail",
+        detail: `${esm.length} with import, ${cjs.length} with require`,
+      });
+    } else {
+      checks.push({
+        name: `The package loads with import and require${named}`,
+        status: "fail",
+        detail: loaded.output.slice(-800),
+      });
+    }
   }
+  checks.push(...(await commandChecks(manifest, app)));
 
-  const manifest = JSON.parse(
-    await readFile(join(installed, "package.json"), "utf8"),
-  ) as { dependencies?: Record<string, string> };
   const declared = new Set(Object.keys(manifest.dependencies ?? {}));
-  const bundle = await readFile(join(installed, "dist/index.mjs"), "utf8");
+  const dist = join(installed, "dist");
+  const modules = await Promise.all((await moduleFiles(dist)).map((file) => readFile(join(dist, file), "utf8")));
+  const bundle = modules.join("\n");
   const imported = [...bundle.matchAll(/^\s*(?:import|export)[^;]*?from\s*["']([^"'./][^"']*)["']|import\(["']([^"'./][^"']*)["']\)/gm)]
     .map((match) => (match[1] ?? match[2] ?? "").split("/"))
     .map(([scope = "", name]) => (scope.startsWith("@") ? `${scope}/${name}` : scope))
@@ -150,7 +175,7 @@ export async function packageStage(candidate: Candidate, app: string) {
   });
 
   const [strict, types] = await Promise.all([
-    strictInstallCheck(candidate),
+    strictInstallCheck(candidate, entries),
     consumerTypeChecks(app),
   ]);
   checks.push(strict, ...types);
@@ -166,7 +191,7 @@ export async function packageStage(candidate: Candidate, app: string) {
  * package usually brings it along. A linked install doesn't. It has to happen
  * outside this folder, or Node finds the missing package in a parent.
  */
-async function strictInstallCheck(candidate: Candidate): Promise<Check> {
+async function strictInstallCheck(candidate: Candidate, entries: string[]): Promise<Check> {
   const name = "Loads when only its declared dependencies are installed";
   const folder = await mkdtemp(join(tmpdir(), "pr-desk-strict-"));
   try {
@@ -177,7 +202,7 @@ async function strictInstallCheck(candidate: Candidate): Promise<Check> {
     if (!installed.ok) return { name, status: "fail", detail: installed.output.slice(-800) };
     const loaded = await run(
       "node",
-      ["-e", `import("llm-exe").then(() => require("llm-exe")).catch((error) => { console.log(error.message.split(" imported from")[0]); process.exit(1); })`],
+      ["-e", `Promise.all(process.argv.slice(1).map((entry) => import(entry).then(() => require(entry)))).catch((error) => { console.log(error.message.split(" imported from")[0]); process.exit(1); })`, ...entries],
       { cwd: folder, untrusted: { writes: [] } },
     );
     return { name, status: loaded.ok ? "pass" : "fail", detail: loaded.output.trim() || undefined };
@@ -376,7 +401,9 @@ export async function surfaceStage(candidate: Candidate, app: string) {
 
 /** The same build with its source map, so coverage can name real files. */
 export async function useMappedBuild(candidate: Candidate, app: string): Promise<void> {
-  await cp(join(candidate.mappedDist, "index.mjs"), join(app, "node_modules/llm-exe/dist/index.mjs"));
+  for (const file of await moduleFiles(candidate.mappedDist)) {
+    await cp(join(candidate.mappedDist, file), join(app, "node_modules/llm-exe/dist", file));
+  }
 }
 
 export async function coverageStage(candidate: Candidate, coverageDir: string, floor: number) {
