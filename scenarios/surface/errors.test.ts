@@ -379,6 +379,22 @@ test("isLlmExeError narrows by one code or a list", () => {
   assert.equal(isLlmExeError(error, []), false);
 });
 
+// Every object has these, so looking one up in a list of providers finds something.
+for (const name of ["constructor", "toString"]) {
+  test(
+    `${name} is not a provider`,
+    { todo: "throws TypeError: Cannot convert undefined or null to object" },
+    async () => {
+      // @ts-expect-error not a provider key
+      const chat = await failureOf(() => useLlm(name));
+      assert.equal(chat.code, "configuration.invalid_provider");
+      // @ts-expect-error not a provider key
+      const embedding = await failureOf(() => createEmbedding(name, {}));
+      assert.equal(embedding.code, "embedding.invalid_provider");
+    },
+  );
+}
+
 for (const [label, value] of [
   ["an Error", new Error("x")],
   ["an Error with a code", Object.assign(new Error("x"), { code: "parser.parse_failed" })],
