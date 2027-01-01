@@ -60,7 +60,7 @@ function bugSection(bugs: BugReport, first: FirstPass): string {
 <div class="grid">${cells}</div>
 <ul class="key">${key}</ul>
 <p>Checks were then added for the kinds of bug it missed, and the same run now catches ${summary.caught}. Only the first run was blind, so that is the number to judge it by.</p>
-<p class="quiet">${summary.caughtByApp} of them broke the app itself. Of ${summary.fixes} fixes merged since June, ${summary.overlaps} overlap with later work${summary.noBuild > 0 ? ` and ${summary.noBuild} did not build once undone` : ""}, so they were not counted.</p>
+<p class="quiet">${summary.caughtByApp} of them broke the app itself. Of ${summary.fixes} fixes merged since June 2026, ${summary.overlaps} overlap with later work${summary.noBuild > 0 ? ` and ${summary.noBuild} did not build once undone` : ""}, so they were not counted.</p>
 <details><summary>Every bug and what caught it</summary><div class="scroll"><table><thead><tr><th>Fix</th><th>Bug</th><th>Caught by</th></tr></thead><tbody>${rows}</tbody></table></div></details>
 </section>`;
 }

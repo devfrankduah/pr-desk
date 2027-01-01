@@ -97,7 +97,7 @@ npm run gate                  # development
 npm run gate -- 1062          # a pull request merged into development
 npm run gate -- 1060+1062     # both merged together, in that order
 npm run gate -- v3.0.7        # any tag, branch or commit
-npm run report                # reports/report.html
+npm run report                # reports/report.html, once development has been checked
 ```
 
 | Stage | What fails it |
@@ -144,14 +144,15 @@ and the sandbox test run on every pull request.
 ## Prove the gate notices
 
 ```bash
-npm run bugs                  # every fix merged since June, about 4 minutes
+npm run bugs                  # every fix merged since June 2026, about 4 minutes
 npm run bugs -- --part 1/6    # a sixth of them, added to the same report
 npm run bugs -- --only 1020   # one of them
 ```
 
 This undoes past llm-exe fixes on today's code, one at a time, and checks that
 something here fails. llm-exe's own tests are left out, because each fix shipped
-with a test for it.
+with a test for it. The list of fixes comes from the GitHub CLI, so run
+`gh auth login` first.
 
 The first run caught 32 of the 46 bugs that could be put back. Checks were then
 added for the kinds of bug it missed, and it now catches 45. Only the first run
