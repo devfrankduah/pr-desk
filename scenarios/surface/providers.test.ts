@@ -903,6 +903,19 @@ for (const [name, llm, reply, expected] of conversations) {
   });
 }
 
+for (const system of [["Be brief."], ["Be brief.", "Say hello."]]) {
+  const todo = system.length > 1 && "contents is empty, so there is nothing to answer";
+  test(`Gemini gets a turn to answer when all it has is ${system.length} system message(s)`, { todo }, async () => {
+    const { body } = await exchange(
+      useLlm("google.gemini-3.8-flash"),
+      geminiReply(),
+      system.map((content) => ({ role: "system", content })),
+    );
+    assert.ok(Array.isArray(body.contents));
+    assert.notEqual(body.contents.length, 0);
+  });
+}
+
 test("sending a conversation leaves the caller's messages untouched", async () => {
   const before = structuredClone(conversation);
   for (const [, llm, reply] of conversations) {
