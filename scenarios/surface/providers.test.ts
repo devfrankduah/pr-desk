@@ -217,24 +217,48 @@ test("A current shorthand is not announced as deprecated", async () => {
 
 for (const [shorthand, model] of entries(shorthands)) {
   test(`${shorthand} calls ${model}`, async () => {
-    const family = shorthandFamilies[shorthand.split(".")[0] ?? ""];
-    if (family === undefined) return assert.fail(`no family for ${shorthand}`);
-    const { request, body, result } = await exchange(
-      useLlm(shorthand),
-      family.reply,
-    );
-    assert.equal(request.method, "POST");
-    assert.equal(request.url, family.url(model));
-    const authHeaders = ["authorization", "anthropic-version", "x-api-key"];
-    assert.deepEqual(
-      request.headerNames.filter((name) => authHeaders.includes(name)),
-      family.auth,
-    );
-    assert.equal(request.headerNames.includes("content-type"), true);
-    // Gemini names its model in the URL, which is checked above.
-    if (!shorthand.startsWith("google.")) assert.equal(body.model, model);
-    assert.equal(result.getResultText(), "Hi");
+    assert.equal(await modelCalledBy(shorthand), model);
   });
+}
+
+const { context: known } = await failureOf(() =>
+  // @ts-expect-error not a provider key
+  useLlm("acme.chat.v1"),
+);
+assert.ok(Array.isArray(known.availableProviders));
+const isNewShorthand = (name: unknown): name is UseLlmKey =>
+  typeof name === "string" &&
+  !name.endsWith(".v1") &&
+  !Object.hasOwn(shorthands, name);
+
+// A build can have shorthands that the table above doesn't list yet. Their exact
+// model is unknown here, but it has every part of the shorthand, in order.
+for (const shorthand of known.availableProviders.filter(isNewShorthand)) {
+  test(`${shorthand} is new and calls the model it is named after`, async () => {
+    const model = await modelCalledBy(shorthand);
+    const parts = shorthand.slice(shorthand.indexOf(".") + 1).split("-");
+    const inOrder = model.split("-").reduce((found, part) => found + Number(part === parts[found]), 0);
+    assert.equal(inOrder, parts.length, `${shorthand} calls ${model}`);
+  });
+}
+
+/** Checks where the request goes and how it signs in, and returns its model. */
+async function modelCalledBy(shorthand: UseLlmKey): Promise<string> {
+  const family = shorthandFamilies[shorthand.split(".")[0] ?? ""];
+  if (family === undefined) return assert.fail(`no family for ${shorthand}`);
+  const { request, body, result } = await exchange(useLlm(shorthand), family.reply);
+  // Gemini names its model in the URL.
+  const model = String(body.model ?? /models\/([^:]+):/.exec(request.url)?.[1]);
+  assert.equal(request.method, "POST");
+  assert.equal(request.url, family.url(model));
+  const authHeaders = ["authorization", "anthropic-version", "x-api-key"];
+  assert.deepEqual(
+    request.headerNames.filter((name) => authHeaders.includes(name)),
+    family.auth,
+  );
+  assert.equal(request.headerNames.includes("content-type"), true);
+  assert.equal(result.getResultText(), "Hi");
+  return model;
 }
 
 function entries<K extends string, V>(record: Record<K, V>): [K, V][] {
