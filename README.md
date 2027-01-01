@@ -20,6 +20,8 @@ npm run desk -- queue     # 24 llm-exe pull requests, saved on 2026-12-23
 npm run web               # the same queue in merge order, on http://localhost:4170
 ```
 
+The names of people in the saved queue are made up. The rest of it is real.
+
 Neither command needs a key. The merge order comes from fixed rules about
 reviews, CI, drafts and conflicts, and no model is asked. `npm run web` mentions a
 missing key when it starts, because the page's Review and Ask buttons do need one.

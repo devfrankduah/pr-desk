@@ -16,7 +16,7 @@ bad merge shows up here before it ships.
 | `types/` | Compile-time checks of llm-exe's published types |
 | `testing/` | `wire.ts` (record, replay and script the network), `snapshot.ts`, `setup.ts` |
 | `gate/` | Builds a candidate llm-exe, installs it, runs everything, writes the report |
-| `fixtures/queue.json` | The real llm-exe queue on 2026-12-23 |
+| `fixtures/queue.json` | The llm-exe queue on 2026-12-23, with made-up names for the people in it |
 
 ## Rules
 
