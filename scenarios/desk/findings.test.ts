@@ -65,7 +65,6 @@ test(
 
 test(
   "a chat history placeholder keeps the id that ties a tool result to its call",
-  { todo: "the id is dropped, so tool_call_id is missing and OpenAI can't match the result" },
   async () => {
     const chat: IChatMessages = [
       { role: "user", content: "What is #7?" },

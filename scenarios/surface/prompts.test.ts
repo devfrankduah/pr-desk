@@ -524,7 +524,6 @@ test("A history placeholder puts the conversation in its place, unrendered", asy
 
 test(
   "A history placeholder keeps the id that ties a tool result to its call",
-  { todo: "the id of a function message is dropped, so the next request has no tool_call_id" },
   async () => {
     await chatRenders(
       createChatPrompt<ChatInput>().addChatHistoryPlaceholder("history"),

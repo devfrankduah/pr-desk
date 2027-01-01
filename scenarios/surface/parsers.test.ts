@@ -87,13 +87,8 @@ checkParser(
     ["a number on its own line", "Here you go:\n\n42\n", 42],
     ["CRLF", "42\r\n", 42],
     ["a spaced unit", "5 kg", 5],
-    [
-      "a typographic minus",
-      "The change was \u22127 points",
-      -7,
-      "U+2212 is ignored, so minus 7 is returned as 7",
-    ],
-    ["a minus before the currency", "-$5.00", -5, "the sign is skipped, so minus 5 is returned as 5"],
+    ["a typographic minus", "The change was \u22127 points", -7],
+    ["a minus before the currency", "-$5.00", -5],
     ["a minus after the currency", "$-5.00", -5],
   ],
   [

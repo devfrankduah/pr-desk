@@ -178,14 +178,9 @@ const deprecated: Shorthand[] = [
   "deepseek.v4-flash",
 ];
 
-// https://platform.claude.com/docs/en/about-claude/model-deprecations
-const notAnnounced: Partial<Record<Shorthand, string>> = {
-  "anthropic.claude-opus-4-5": "it retires on January 22, 2027, and nothing warns about it",
-};
-
 // These run first, because a shorthand warns only once per process.
 for (const shorthand of deprecated) {
-  test(`${shorthand} announces its deprecation once`, { todo: notAnnounced[shorthand] ?? false }, async () => {
+  test(`${shorthand} announces its deprecation once`, async () => {
     const [vendor = ""] = shorthand.split(".");
     const reply = shorthandFamilies[vendor]?.reply ?? openAiReply();
     const llm = useLlm(shorthand);
@@ -904,8 +899,7 @@ for (const [name, llm, reply, expected] of conversations) {
 }
 
 for (const system of [["Be brief."], ["Be brief.", "Say hello."]]) {
-  const todo = system.length > 1 && "contents is empty, so there is nothing to answer";
-  test(`Gemini gets a turn to answer when all it has is ${system.length} system message(s)`, { todo }, async () => {
+  test(`Gemini gets a turn to answer when all it has is ${system.length} system message(s)`, async () => {
     const { body } = await exchange(
       useLlm("google.gemini-3.8-flash"),
       geminiReply(),
@@ -1211,7 +1205,6 @@ checkRequests([
   },
   {
     name: "gpt-6.1-terra turns reasoning off for tools, which it needs",
-    todo: "reasoning stays on, and OpenAI answers tools with a 400",
     llm: () => useLlm("openai.chat.v1", { model: "gpt-6.1-terra" }),
     url: openAiUrl,
     reply: openAiReply(),
@@ -1330,17 +1323,13 @@ for (const [name, make] of [
 ] satisfies [string, () => BaseLlm][]) {
   for (const functionCall of ["any", { name: "get_weather" }] satisfies CallOptions["functionCall"][]) {
     const choice = functionCall === "any" ? "any tool" : "a named tool";
-    test(
-      `${name} can't be forced to call ${choice}, and nothing is sent`,
-      { todo: "the request is sent, and Anthropic answers it with a 400" },
-      () =>
-        withWire([], async () => {
-          const { code } = await failureOf(() =>
-            make().call("Hello", { functions: tools, functionCall }),
-          );
-          assert.equal(code, "configuration.incompatible_options");
-        }),
-    );
+    test(`${name} can't be forced to call ${choice}, and nothing is sent`, () =>
+      withWire([], async () => {
+        const { code } = await failureOf(() =>
+          make().call("Hello", { functions: tools, functionCall }),
+        );
+        assert.equal(code, "configuration.incompatible_options");
+      }));
   }
 }
 
@@ -1881,7 +1870,6 @@ test("Reply: Gemini parallel tool calls each get their own id", async () => {
 
 test(
   "Reply: getResultText has every text block",
-  { todo: "getResultText returns the first content block only, so later text is lost" },
   async () => {
     const { result } = await exchange(
       claude(),

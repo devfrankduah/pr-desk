@@ -246,7 +246,6 @@ test("A dialogue serializes with its name and messages", () => {
 
 test(
   "A tool that returned nothing still answers its call",
-  { todo: "An empty tool result is dropped, leaving the call unanswered" },
   () => {
     const dialogue = createDialogue("chat")
       .setToolCallMessage(toolCall.function_call)
@@ -500,10 +499,9 @@ test("Only a state item can be added to the context", async () => {
 });
 
 // Names can come from users, and every plain object already has these.
-const nameTodo = "the records are plain objects, so a name on Object.prototype looks taken";
 const protoTodo = "a plain object drops this name, so it is gone after a save";
 for (const name of ["constructor", "toString", "hasOwnProperty", "__proto__"]) {
-  const todo = name === "__proto__" ? protoTodo : nameTodo;
+  const todo = name === "__proto__" && protoTodo;
   test(`${name} is a dialogue name like any other`, { todo }, () => {
     const state = createState();
     assert.throws(() => state.getDialogue(name));
@@ -522,7 +520,7 @@ for (const name of ["constructor", "toString", "hasOwnProperty", "__proto__"]) {
     assert.equal(restored.getContextValue(name), "booking");
   });
 
-  test(`${name} is an attribute like any other`, { todo: name === "__proto__" && protoTodo }, () => {
+  test(`${name} is an attribute like any other`, { todo }, () => {
     const state = createState();
     state.setAttribute(name, 1);
     assert.equal(createStateFrom(JSON.parse(JSON.stringify(state.serialize()))).attributes[name], 1);

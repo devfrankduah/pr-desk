@@ -621,10 +621,8 @@ const nullBody: OddReply = {
   expect: "error",
 };
 
-const cutOff = "a body that can't be read is a bare SyntaxError or TypeError, without a code or a provider";
 const cutJson: OddReply = {
   name: "a 200 whose JSON stops halfway",
-  todo: cutOff,
   reply: {
     headers: { "content-type": "application/json" },
     body: '{"id":"chatcmpl-1","cho',
@@ -633,12 +631,10 @@ const cutJson: OddReply = {
 };
 const dropped: OddReply = {
   name: "a connection that drops during the reply",
-  todo: cutOff,
   reply: { ...openAiReply(), dropped: true },
   expect: "error",
 };
 
-const badArguments = "arguments that aren't a JSON object become {}, so the tool runs with its defaults";
 const callWith = (args: string): WireReply =>
   chat({ content: null, tool_calls: [{ ...goodCall, function: { name: "lookup", arguments: args } }] });
 
@@ -648,8 +644,8 @@ const openAiFamilyReplies: OddReply[] = [
     nullBody,
     cutJson,
     dropped,
-    { name: "a tool call whose arguments stop halfway", todo: badArguments, reply: callWith('{"id":1,"na'), expect: "error" },
-    { name: "a tool call whose arguments are a list", todo: badArguments, reply: callWith("[1]"), expect: "error" },
+    { name: "a tool call whose arguments stop halfway", reply: callWith('{"id":1,"na'), expect: "error" },
+    { name: "a tool call whose arguments are a list", reply: callWith("[1]"), expect: "error" },
     { name: "no usage", reply: chat({ content: "Hi" }, { usage: undefined }), expect: [hi] },
     { name: "null usage", reply: chat({ content: "Hi" }, { usage: null }), expect: [hi] },
     { name: "null token details", reply: chat({ content: "Hi" }, { usage: { ...usage, prompt_tokens_details: null } }), expect: [hi] },
