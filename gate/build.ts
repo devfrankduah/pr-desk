@@ -2,8 +2,10 @@ import { readdir } from "node:fs/promises";
 import { join, relative } from "node:path";
 
 export type Manifest = {
+  version?: string;
   dependencies?: Record<string, string>;
   exports?: Record<string, unknown>;
+  bin?: Record<string, string>;
 };
 
 /**

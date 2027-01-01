@@ -100,6 +100,26 @@ const tsc = (app: string, args: string[]) =>
 
 const compareModuleKinds = `import(process.argv[1]).then((esm) => { const cjs = require(process.argv[1]); console.log(JSON.stringify([Object.keys(esm).filter((k) => k !== "default" && k !== "module.exports").sort(), Object.keys(cjs).sort()])) })`;
 
+/**
+ * Commands run through the link npm makes in node_modules/.bin. A command that
+ * looks for files next to that link finds the project's own instead.
+ */
+export async function commandChecks({ bin = {}, version }: Manifest, app: string): Promise<Check[]> {
+  return Promise.all(
+    Object.keys(bin).map(async (command): Promise<Check> => {
+      const { ok, output } = await run("node", [join(app, "node_modules/.bin", command), "--version"], {
+        cwd: app,
+        untrusted: { writes: [] },
+      });
+      return {
+        name: `The ${command} command prints its own version`,
+        status: ok && output.trim() === version ? "pass" : "fail",
+        detail: `${output.trim().slice(-800) || "nothing"}, and the package is ${version}`,
+      };
+    }),
+  );
+}
+
 /** What someone gets from `npm install llm-exe`. */
 export async function packageStage(candidate: Candidate, app: string) {
   const installed = join(app, "node_modules/llm-exe");
@@ -137,6 +157,7 @@ export async function packageStage(candidate: Candidate, app: string) {
       });
     }
   }
+  checks.push(...(await commandChecks(manifest, app)));
 
   const declared = new Set(Object.keys(manifest.dependencies ?? {}));
   const dist = join(installed, "dist");

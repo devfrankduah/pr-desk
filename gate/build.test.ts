@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { entryPoints, isPublishedFile, moduleFiles } from "./build.ts";
 import { readCoverage } from "./coverage.ts";
+import { commandChecks } from "./stages.ts";
 import { publicTypes, sharedDeclarations } from "./surface.ts";
 
 async function inFolder(files: Record<string, string>, run: (folder: string) => Promise<void>) {
@@ -91,4 +92,31 @@ test("a package holds built code and nothing else", () => {
   const files = ["dist/index.js", "dist/chunk-A.mjs", "dist/cli/cli.d.ts", "package.json", "README.md", "LICENSE"];
   const strays = ["dist/index.mjs.map", "dist/a.test.js", "src/index.ts", ".env", "dist/notes.txt", "dist/types.ts"];
   assert.deepEqual([...files, ...strays].filter((file) => !isPublishedFile(file)), strays);
+});
+
+test("catches a command that prints the project's version instead of its own", () => {
+  const print = (real: string) => `
+    const { readFileSync, realpathSync } = require("node:fs");
+    const { dirname, resolve } = require("node:path");
+    const script = ${real};
+    console.log(JSON.parse(readFileSync(resolve(dirname(script), "../../package.json"), "utf8")).version);`;
+  return inFolder(
+    {
+      "package.json": '{"version":"7.7.7"}',
+      "node_modules/llm-exe/package.json": '{"version":"3.1.0"}',
+      "node_modules/llm-exe/dist/cli/good.js": print("realpathSync(process.argv[1])"),
+      "node_modules/llm-exe/dist/cli/bad.js": print("process.argv[1]"),
+      "node_modules/.bin/keep": "",
+    },
+    async (app) => {
+      for (const command of ["good", "bad"]) {
+        await symlink(`../llm-exe/dist/cli/${command}.js`, join(app, "node_modules/.bin", command));
+      }
+      const checks = await commandChecks({ version: "3.1.0", bin: { good: "", bad: "" } }, app);
+      assert.deepEqual(
+        checks.map(({ status, detail }) => [status, detail]),
+        [["pass", "3.1.0, and the package is 3.1.0"], ["fail", "7.7.7, and the package is 3.1.0"]],
+      );
+    },
+  );
 });
