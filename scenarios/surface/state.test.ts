@@ -501,8 +501,10 @@ test("Only a state item can be added to the context", async () => {
 
 // Names can come from users, and every plain object already has these.
 const nameTodo = "the records are plain objects, so a name on Object.prototype looks taken";
-for (const name of ["constructor", "toString", "hasOwnProperty"]) {
-  test(`${name} is a dialogue name like any other`, { todo: nameTodo }, () => {
+const protoTodo = "a plain object drops this name, so it is gone after a save";
+for (const name of ["constructor", "toString", "hasOwnProperty", "__proto__"]) {
+  const todo = name === "__proto__" ? protoTodo : nameTodo;
+  test(`${name} is a dialogue name like any other`, { todo }, () => {
     const state = createState();
     assert.throws(() => state.getDialogue(name));
     state.useDialogue(name).setUserMessage("Hi");
@@ -512,7 +514,7 @@ for (const name of ["constructor", "toString", "hasOwnProperty"]) {
     ]);
   });
 
-  test(`${name} is a context key like any other`, { todo: nameTodo }, () => {
+  test(`${name} is a context key like any other`, { todo }, () => {
     const state = createState();
     assert.equal(state.getContextValue(name), undefined);
     state.createContextItem(createStateItem(name, "booking"));
@@ -520,7 +522,7 @@ for (const name of ["constructor", "toString", "hasOwnProperty"]) {
     assert.equal(restored.getContextValue(name), "booking");
   });
 
-  test(`${name} is an attribute like any other`, () => {
+  test(`${name} is an attribute like any other`, { todo: name === "__proto__" && protoTodo }, () => {
     const state = createState();
     state.setAttribute(name, 1);
     assert.equal(createStateFrom(JSON.parse(JSON.stringify(state.serialize()))).attributes[name], 1);
