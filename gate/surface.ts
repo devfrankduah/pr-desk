@@ -30,6 +30,24 @@ const names = {
 console.log(JSON.stringify(names));
 `;
 
+/**
+ * The names in the declarations' export list that don't exist when the code
+ * runs. A build marks only some of them with "type", so that can't tell.
+ */
+export function publicTypes(declarations: string, runtimeNames: string[]): string[] {
+  const running = new Set(runtimeNames);
+  // Lines that start with "export": a namespace's own list is indented.
+  return [...declarations.matchAll(/^export \{([^}]*)\}/gm)]
+    .flatMap((match) => (match[1] ?? "").split(","))
+    .map((entry) => entry.trim().replace(/^type /, "").split(" as ").at(-1) ?? "")
+    .filter((name) => name !== "" && !running.has(name));
+}
+
+/** The files that hold what index.d.ts shares with other entry points. */
+export const sharedDeclarations = (declarations: string): string[] => [
+  ...new Set([...declarations.matchAll(/ from '\.\/([\w-]+)(?:\.js)?'/g)].map((match) => `${match[1]}.d.ts`)),
+];
+
 export async function readSurface(candidate: Candidate, app: string): Promise<Surface> {
   const output = await mustRun("node", ["--input-type=module", "-e", probe], {
     cwd: app,
@@ -37,7 +55,10 @@ export async function readSurface(candidate: Candidate, app: string): Promise<Su
   });
   const surface = JSON.parse(output.trim().split("\n").at(-1) ?? "{}") as Surface;
 
-  const types = await readFile(join(app, "node_modules/llm-exe/dist/index.d.ts"), "utf8");
+  const dist = join(app, "node_modules/llm-exe/dist");
+  const index = await readFile(join(dist, "index.d.ts"), "utf8");
+  const shared = sharedDeclarations(index).map((file) => readFile(join(dist, file), "utf8"));
+  const types = [index, ...(await Promise.all(shared))].join("\n");
   // They exist when the code runs, but consumers can't call them.
   const hidden = new Set(
     [...types.matchAll(/^\s+(?:private|protected) (\w+)/gm)].map((match) => match[1]),
@@ -45,17 +66,12 @@ export async function readSurface(candidate: Candidate, app: string): Promise<Su
   for (const [kind, names] of Object.entries(surface)) {
     if (kind.endsWith("Methods")) surface[kind] = names.filter((name) => !hidden.has(name));
   }
-  const exported = [...types.matchAll(/export \{([^}]*)\}/g)]
-    .flatMap((match) => (match[1] ?? "").split(","))
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.startsWith("type "))
-    .map((entry) => entry.replace(/^type /, "").split(" as ").at(-1) ?? "");
   const errorBlock = /type ErrorContextByCode = \{([\s\S]*?)\n\};/.exec(types)?.[1] ?? "";
   const helperIndex = join(candidate.source, "src/utils/modules/handlebars/helpers/index.ts");
   const helpers = existsSync(helperIndex)
     ? [...(await readFile(helperIndex, "utf8")).matchAll(/export \{ (?:\w+ as )?(\w+) \}/g)].map((match) => match[1] ?? "")
     : [];
-  surface.types = exported;
+  surface.types = publicTypes(index, surface.exports ?? []);
   surface.errorCodes = [...errorBlock.matchAll(/^\s+"([^"]+)":/gm)].map((match) => match[1] ?? "");
   surface.templateHelpers = helpers;
 
