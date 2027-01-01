@@ -256,11 +256,9 @@ for (const [name, tool, input, found] of [
     ));
 }
 
-for (const [name, sentArguments, asked] of [
-  ["cut off", '{"number": 7', "{}"],
-  ["empty", "", "{}"],
-  ["null", "null", "{}"],
-  ["a list", "[7]", "[7]"],
+for (const [name, sentArguments] of [
+  ["empty", ""],
+  ["null", "null"],
 ] as const) {
   test(`doesn't run a tool whose arguments are ${name}`, () =>
     onWire(
@@ -271,11 +269,27 @@ for (const [name, sentArguments, asked] of [
         assert.deepEqual(lookups, [
           {
             tool: "get_pull_request",
-            asked,
+            asked: "{}",
             found: 'Not run: "number" must be a pull request number',
             ok: false,
           },
         ]);
+      },
+    ));
+}
+
+for (const [name, sentArguments] of [
+  ["cut off", '{"number": 7'],
+  ["a list", "[7]"],
+] as const) {
+  // llm-exe can pass these on for the app to refuse, or refuse them and ask again.
+  test(`still answers, without running the tool, when its arguments are ${name}`, () =>
+    onWire(
+      scripted([calls(call("call_a", "get_pull_request", sentArguments)), says("I can't tell.")]),
+      async () => {
+        const { text, lookups } = await ask(askAbout(), question);
+        assert.equal(text, "I can't tell.");
+        assert.deepEqual(lookups.filter(({ ok }) => ok), []);
       },
     ));
 }
