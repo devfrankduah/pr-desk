@@ -1172,6 +1172,21 @@ checkRequests([
       reasoning_effort: "none",
     },
   },
+  {
+    name: "gpt-6.1-terra turns reasoning off for tools, which it needs",
+    todo: "reasoning stays on, and OpenAI answers tools with a 400",
+    llm: () => useLlm("openai.chat.v1", { model: "gpt-6.1-terra" }),
+    url: openAiUrl,
+    reply: openAiReply(),
+    options: { functions: tools, functionCall: "auto" },
+    body: {
+      model: "gpt-6.1-terra",
+      messages: hello,
+      tools: [openAiTool(false)],
+      tool_choice: "auto",
+      reasoning_effort: "none",
+    },
+  },
   ...(
     [
       ["auto", { type: "auto" }],
