@@ -156,6 +156,7 @@ const deprecated: Shorthand[] = [
   "openai.gpt-5-nano",
   "openai.o3",
   "openai.o4-mini",
+  "anthropic.claude-opus-4-5",
   "anthropic.claude-sonnet-4-5",
   "anthropic.claude-opus-4-6",
   "anthropic.claude-3-7-sonnet",
@@ -177,9 +178,14 @@ const deprecated: Shorthand[] = [
   "deepseek.v4-flash",
 ];
 
+// https://platform.claude.com/docs/en/about-claude/model-deprecations
+const notAnnounced: Partial<Record<Shorthand, string>> = {
+  "anthropic.claude-opus-4-5": "it retires on January 22, 2027, and nothing warns about it",
+};
+
 // These run first, because a shorthand warns only once per process.
 for (const shorthand of deprecated) {
-  test(`${shorthand} announces its deprecation once`, async () => {
+  test(`${shorthand} announces its deprecation once`, { todo: notAnnounced[shorthand] ?? false }, async () => {
     const [vendor = ""] = shorthand.split(".");
     const reply = shorthandFamilies[vendor]?.reply ?? openAiReply();
     const llm = useLlm(shorthand);
