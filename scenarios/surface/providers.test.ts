@@ -1095,14 +1095,17 @@ const anthropicTool = {
   input_schema: weatherParameters,
 };
 
-const openAiFamily: [string, () => BaseLlm, string, string][] = [
-  ["OpenAI", () => useLlm("openai.gpt-6-astra"), openAiUrl, "gpt-6-astra"],
-  ["xAI", () => useLlm("xai.grok-4.7"), xAiUrl, "grok-4.7"],
-  ["DeepSeek", () => useLlm("deepseek.flash"), deepseekUrl, "deepseek-flash"],
+/** Luna takes tools on Chat Completions, and only with this effort. */
+const openAiToolModel = { model: "gpt-6-luna", reasoning_effort: "none" };
+
+const openAiFamily: [string, () => BaseLlm, string, Record<string, string>][] = [
+  ["OpenAI", () => useLlm("openai.gpt-6-luna"), openAiUrl, openAiToolModel],
+  ["xAI", () => useLlm("xai.grok-4.7"), xAiUrl, { model: "grok-4.7" }],
+  ["DeepSeek", () => useLlm("deepseek.flash"), deepseekUrl, { model: "deepseek-flash" }],
 ];
 
 checkRequests(
-  openAiFamily.flatMap(([name, llm, url, model]): RequestCase[] => [
+  openAiFamily.flatMap(([name, llm, url, fields]): RequestCase[] => [
     ...(
       [
         ["auto", "auto"],
@@ -1117,7 +1120,7 @@ checkRequests(
         reply: openAiReply(),
         options: { functions: tools, functionCall },
         body: {
-          model,
+          ...fields,
           messages: hello,
           tools: [openAiTool(false)],
           tool_choice,
@@ -1135,7 +1138,7 @@ checkRequests(
         functionCallStrictInput: true,
       },
       body: {
-        model,
+        ...fields,
         messages: hello,
         tools: [openAiTool(true)],
         tool_choice: "auto",
@@ -1151,7 +1154,7 @@ checkRequests(
         functionCall: "auto",
       },
       body: {
-        model,
+        ...fields,
         messages: hello,
         tools: [
           {
@@ -1174,7 +1177,7 @@ checkRequests(
       reply: openAiReply(),
       options: { jsonSchema: weatherParameters },
       body: {
-        model,
+        model: fields.model,
         messages: hello,
         response_format:
           name === "DeepSeek"
