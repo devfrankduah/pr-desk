@@ -659,6 +659,8 @@ const openAiFamilyReplies: OddReply[] = [
     { name: "a tool call without a function", reply: chat({ content: null, tool_calls: [{ id: "x", type: "function" }, goodCall] }), expect: [lookup] },
     { name: "a tool call without arguments", reply: chat({ content: null, tool_calls: [{ ...goodCall, function: { name: "lookup" } }] }), expect: [{ ...lookup, input: {} }] },
     { name: "a tool call with empty arguments", reply: chat({ content: null, tool_calls: [{ ...goodCall, function: { name: "lookup", arguments: "" } }] }), expect: [{ ...lookup, input: {} }] },
+    // Some servers send this for a tool without parameters: https://github.com/vllm-project/vllm/issues/43851
+    { name: "a tool call whose arguments are the word null", reply: callWith("null"), expect: [{ ...lookup, input: {} }] },
     { name: "null content", reply: chat({ content: null }), expect: [] },
     { name: "a null message", reply: chat(null), expect: [] },
     { name: "a null choice", reply: chat({}, { choices: [null] }), expect: [] },
