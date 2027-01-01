@@ -23,8 +23,8 @@ first change.
 ## Before you open a pull request
 
 - `npm run typecheck` and `npm test` pass.
-- If you changed anything in `gate/`, `npm run gate` still reports `development`
-  as safe.
+- If you changed anything in `gate/`, `node --test 'gate/*.test.ts'` passes and
+  `npm run gate` still reports `development` as safe.
 - Each commit makes one change and includes its scenarios.
 - No key is in any file. Keep yours in your shell or in `.env`, which git ignores.
   If one ever reaches a commit, revoke it first and clean up second.
