@@ -244,7 +244,8 @@ test("reports a rate limited embedding under its own code", () =>
     },
   ));
 
-// A made-up key in the shape Google uses. llm-exe recognizes keys by shape.
+// A made-up key in the shape Google uses. llm-exe recognizes keys by shape, and
+// so do secret scanners, so the whole key is never written here.
 const leakedKey = `AIza${"SyD3x".repeat(7)}`;
 
 test("never writes an API key to the log", async () => {

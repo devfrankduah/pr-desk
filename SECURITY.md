@@ -3,13 +3,13 @@
 ## Report a problem
 
 Please don't open a public issue. Use "Report a vulnerability" in this
-repository's Security tab if it is there, or write to security@example.com with
-`[security]` in the subject. Say what an attacker could do and how to reproduce
-it, and take keys out of anything you send.
+repository's Security tab. Only the maintainers see what you send there. Say what
+an attacker could do and how to reproduce it, and take keys out of anything you
+send.
 
-Problems in llm-exe itself go to the same address. Its own
-[security policy](https://github.com/llm-exe/llm-exe/security/policy) says what
-to expect after that.
+Report a problem in llm-exe itself to llm-exe. Its
+[security policy](https://github.com/llm-exe/llm-exe/security/policy) says how,
+and what to expect after that.
 
 ## The gate runs other people's code
 

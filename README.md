@@ -20,6 +20,8 @@ npm run desk -- queue     # 24 llm-exe pull requests, saved on 2026-12-23
 npm run web               # the same queue in merge order, on http://localhost:4170
 ```
 
+The names of people in the saved queue are made up. The rest of it is real.
+
 Neither command needs a key. The merge order comes from fixed rules about
 reviews, CI, drafts and conflicts, and no model is asked. `npm run web` mentions a
 missing key when it starts, because the page's Review and Ask buttons do need one.
@@ -95,7 +97,7 @@ npm run gate                  # development
 npm run gate -- 1062          # a pull request merged into development
 npm run gate -- 1060+1062     # both merged together, in that order
 npm run gate -- v3.0.7        # any tag, branch or commit
-npm run report                # reports/report.html
+npm run report                # reports/report.html, once development has been checked
 ```
 
 | Stage | What fails it |
@@ -142,14 +144,15 @@ and the sandbox test run on every pull request.
 ## Prove the gate notices
 
 ```bash
-npm run bugs                  # every fix merged since June, about 4 minutes
+npm run bugs                  # every fix merged since June 2026, about 4 minutes
 npm run bugs -- --part 1/6    # a sixth of them, added to the same report
 npm run bugs -- --only 1020   # one of them
 ```
 
 This undoes past llm-exe fixes on today's code, one at a time, and checks that
 something here fails. llm-exe's own tests are left out, because each fix shipped
-with a test for it.
+with a test for it. The list of fixes comes from the GitHub CLI, so run
+`gh auth login` first.
 
 The first run caught 32 of the 46 bugs that could be put back. Checks were then
 added for the kinds of bug it missed, and it now catches 45. Only the first run
@@ -171,4 +174,5 @@ was blind. `gate/first-pass.json` keeps it.
 [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, the checks to run and how to add
 a scenario. [SECURITY.md](SECURITY.md) says how to report a problem in private,
 and what to know before the gate runs someone else's code. PR desk is under the
-[MIT license](LICENSE).
+[MIT license](LICENSE). `vendor/llm-exe.tgz` is a build of llm-exe, which has its
+own MIT license inside the package.
