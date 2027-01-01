@@ -173,4 +173,5 @@ was blind. `gate/first-pass.json` keeps it.
 [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, the checks to run and how to add
 a scenario. [SECURITY.md](SECURITY.md) says how to report a problem in private,
 and what to know before the gate runs someone else's code. PR desk is under the
-[MIT license](LICENSE).
+[MIT license](LICENSE). `vendor/llm-exe.tgz` is a build of llm-exe, which has its
+own MIT license inside the package.

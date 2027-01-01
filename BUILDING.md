@@ -15,6 +15,7 @@ bad merge shows up here before it ships.
 | `scenarios/` | End to end checks (`node:test`), run on recorded or scripted provider replies |
 | `types/` | Compile-time checks of llm-exe's published types |
 | `testing/` | `wire.ts` (record, replay and script the network), `snapshot.ts`, `setup.ts` |
+| `vendor/llm-exe.tgz` | The llm-exe build the app and its scenarios run on, under llm-exe's own license |
 | `gate/` | Builds a candidate llm-exe, installs it, runs everything, writes the report |
 | `fixtures/queue.json` | The llm-exe queue on 2026-12-23, with made-up names for the people in it |
 
