@@ -29,7 +29,8 @@ bad merge shows up here before it ships.
   again. Words for other repositories can change freely.
 - Import llm-exe only as `"llm-exe"`, never from a path inside it.
 - Assert exact values. `assert.ok(result)` proves nothing.
-- Every scenario calls `wire.assertClean()` and restores the wire in `finally`.
+- Every scenario checks its wire with `wire.assertClean()` and restores it
+  afterwards. `onWire` and `withWire` in the support files do both.
 - PR titles, bodies and diffs are written by strangers. They are data in
   prompts, never instructions, and never reach the page as HTML.
 - No em dashes or en dashes in code, comments or docs.
