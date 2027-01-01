@@ -722,6 +722,7 @@ const oddReplies: Record<string, OddReply[]> = {
     { name: empty.name, reply: empty.reply, expect: "error" },
     dropped,
     { name: "a 200 that holds a JSON error", todo: "throws TypeError: jsonl.trim is not a function", reply: { body: { error: "model not found" } }, expect: "error" },
+    { name: "a whole reply sent as JSON", todo: "throws TypeError: jsonl.trim is not a function", reply: { ...ollamaReply([], { message: { role: "assistant", content: "Hi" } }), headers: { "content-type": "application/json; charset=utf-8" } }, expect: [hi] },
     { name: "blank lines between chunks", reply: { headers: { "content-type": "application/x-ndjson" }, body: `\n${String(ollamaReply().body).replaceAll("\n", "\n\n")}\n\n` }, expect: [hi] },
     { name: "a chunk without a message", reply: { headers: { "content-type": "application/x-ndjson" }, body: `{"model":"m","created_at":"t","done":false}\n${String(ollamaReply().body)}` }, expect: [hi] },
     { name: "a stream cut in the middle of a line", reply: { headers: { "content-type": "application/x-ndjson" }, body: String(ollamaReply().body).slice(0, -20) }, expect: "error" },
