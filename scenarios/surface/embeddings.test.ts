@@ -532,13 +532,13 @@ for (const [name, embedder, ok] of failing) {
     ["an empty object", {}],
     ["null", null],
   ] as const) {
-    const works = name === "Cohere" && body !== null;
+    const fixed = name !== "Cohere" || body !== null;
     test(
       `${name} refuses ${label} as an embedding`,
       {
-        todo: works
+        todo: fixed
           ? false
-          : "a 200 without vectors gives an empty result or a bare TypeError, not embedding.invalid_response_shape",
+          : "null gives a bare TypeError, not embedding.invalid_response_shape",
       },
       async () => {
         await withWire([{ body }], async () => {
